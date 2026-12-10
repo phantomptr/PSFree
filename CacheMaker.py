@@ -8,7 +8,7 @@ EXCLUDED_EXTENSIONS = {
     '.bat', '.txt', '.exe', '.mp4', '.py', '.bak', '.zip',
     '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d', '.license'
 }
-EXCLUDED_FILES = {'.gitignore', '.keepgithub', 'COPYING', 'LICENSE', 'MAKEFILE', 'Makefile', 'README.md', '.dockerignore',  'dockerfile', '.gitinclude'}
+EXCLUDED_FILES = {'.gitignore', '.keepgithub', 'COPYING', 'LICENSE', 'MAKEFILE', 'Makefile', 'README.md', '.dockerignore',  'dockerfile', '.gitinclude', 'CNAME'}
 OUTPUT_FILE = 'PSFree.manifest'
 
 

@@ -37,6 +37,11 @@ BinLoader must support ELF (GoldHEN 2.4 and nexHEN do).
 
 ## How to run
 
+### Website
+
+Personal deployment: https://psfree.phantomptr.com/ (GitHub Pages). The site is
+publicly reachable there, but it is maintained for self use only.
+
 ### Local server (recommended)
 
 Linux / macOS:

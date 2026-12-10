@@ -29,7 +29,7 @@ EXCLUDED_EXTENSIONS = {
     '.bat', '.txt', '.exe', '.mp4', '.py', '.bak', '.zip',
     '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d', '.license'
 }
-EXCLUDED_FILES = {'.gitignore', 'COPYING', 'LICENSE', 'MAKEFILE', 'dockerfile'}
+EXCLUDED_FILES = {'.gitignore', 'COPYING', 'LICENSE', 'MAKEFILE', 'dockerfile', 'CNAME'}
 OUTPUT_FILE = 'PSFree.manifest'
 
 def get_machine_ip():
