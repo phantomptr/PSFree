@@ -6,6 +6,18 @@ it is not a public, supported, or redistributed release.
 The site is based on PSFree and hosts the kernel exploit plus the selected HEN
 payload. Supported firmware is **PS4 9.00 only**.
 
+## Links
+
+- **Official URL:** https://psfree.phantomptr.com/
+- **GitHub Pages:** https://phantomptr.github.io/PSFree/
+- **Repository:** https://github.com/phantomptr/PSFree
+- **PSFree upstream:** https://github.com/Nazky/PSFree
+- **PSFree (kmeps4):** https://github.com/kmeps4/PSFree
+- **PSFree (Al-Azif):** https://github.com/Al-Azif/psfree-lapse
+- **GoldHEN:** https://github.com/GoldHEN/GoldHEN
+- **Scene-Collective ps4-hen:** https://github.com/Scene-Collective/ps4-hen
+- **nexHEN:** https://github.com/ItsJokerZz/nexHEN
+
 ## Payload flavors
 
 Choose the payload in **Settings → Choose your flavor**:
