@@ -116,6 +116,9 @@ body {
   right: 2%;
   z-index: 1000;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 4%);
   gap: 10px;
 }
 
@@ -509,7 +512,7 @@ body {
 }
 
 /* Install Buttons */
-.install-psfrf, .install-psfrl {
+.install-psfrf {
   padding: 12px 20px;
   background-color: #4a6cf7;
   color: white;
@@ -540,14 +543,14 @@ body {
   padding-top: 5px;
 }
 
-.install-psfrf:hover, .install-psfrl:hover {
+.install-psfrf:hover {
   background-color: #3a5af5;
   transform: translateY(-2px);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
   color: #222222;
 }
 
-.install-psfrf:active, .install-psfrl:active {
+.install-psfrf:active {
   transform: translateY(0);
 }
 
@@ -660,7 +663,7 @@ body {
 }
 
 /* Install Buttons */
-.install-psfrf, .install-psfrl {
+.install-psfrf {
   padding: 12px 20px;
   background-color: #4a6cf7;
   color: white;
@@ -675,13 +678,13 @@ body {
   max-width: 300px;
 }
 
-.install-psfrf:hover, .install-psfrl:hover {
+.install-psfrf:hover {
   background-color: #3a5af5;
   transform: translateY(-2px);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
 }
 
-.install-psfrf:active, .install-psfrl:active {
+.install-psfrf:active {
   transform: translateY(0);
 }
 
@@ -723,7 +726,7 @@ body {
 }
 
 /* Button Container */
-#button-container {
+.payload-buttons {
   color: #FFF;
   background-color: #6f707433;
   border-radius: 18px;
@@ -742,7 +745,7 @@ body {
   right: 5px;
 }
 
-#button-container button {
+.payload-buttons button {
   padding: 10px 0;
   font-size: 15px;
   border: 2px solid #FFB84D;
@@ -757,9 +760,148 @@ body {
   box-sizing: border-box;
 }
 
-#button-container button:hover {
+.payload-buttons button:hover {
     background-color: #FFB84D;
     color: #222222;
+}
+
+/* ELF payloads */
+.elf-panel {
+  position: absolute;
+  top: 38%;
+  left: 5px;
+  right: 5px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 16px;
+  background-color: #6f707433;
+  border: 1px solid #FFB84D;
+  border-radius: 18px;
+}
+
+.elf-note {
+  margin: 0 0 12px;
+  color: #ddd;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.elf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.elf-tool-btn {
+  padding: 8px 14px;
+  border: 2px solid #FFB84D;
+  border-radius: 10px;
+  background-color: transparent;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.elf-tool-btn:hover {
+  background-color: #FFB84D;
+  color: #222;
+}
+
+.elf-tool-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.elf-pill {
+  padding: 4px 10px;
+  border: 1px solid #666;
+  border-radius: 999px;
+  color: #ddd;
+  font-size: 12px;
+}
+
+.elf-pill.ok {
+  border-color: #4caf50;
+  color: #9fe29f;
+}
+
+.elf-pill.warn {
+  border-color: #FFB84D;
+  color: #ffd08a;
+}
+
+.elf-pill.err {
+  border-color: #e57373;
+  color: #ffb0b0;
+}
+
+.elf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.elf-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  background-color: #6f707433;
+  border: 1px solid #FFB84D;
+  border-radius: 14px;
+}
+
+.elf-name {
+  margin-bottom: 6px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.elf-desc {
+  flex: 1;
+  color: #ccc;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.elf-send {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 2px solid #FFB84D;
+  border-radius: 10px;
+  background-color: transparent;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.elf-send:hover {
+  background-color: #FFB84D;
+  color: #222;
+}
+
+.elf-send:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.elf-status {
+  min-height: 18px;
+  margin-top: 8px;
+  color: #ddd;
+  font-size: 12px;
+}
+
+.elf-status.ok {
+  color: #9fe29f;
+}
+
+.elf-status.err {
+  color: #ffb0b0;
 }
 
 /* Floating Menu Payloads */
@@ -794,7 +936,7 @@ body {
 }
 
 /* Tools and PS4FW Sections */
-#tools {
+.payloads-heading {
   color: white;
   display: flex;
   align-items: center;
@@ -921,9 +1063,24 @@ body {
   left: 50%;
   transform: translate(-50%, -50%);
   display: flex;
+  flex-direction: column;
+  gap: 15px;
   align-items: center;
   justify-content: center;
   z-index: 9999;
+}
+
+.loader-text {
+  color: #FFF;
+  font-size: 15px;
+  letter-spacing: 1px;
+  text-align: center;
+  text-shadow: 0 0 10px #FFB84D;
+}
+
+.menu-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .loader-circle {
@@ -942,9 +1099,19 @@ body {
 
 /* Responsive Design */
 @media (max-width: 600px) {
-  .header-title { 
-    font-size: 1.3em; 
+  .header-title {
+    font-size: 1.3em;
     padding: 5px 14px;
+  }
+
+  .elf-panel {
+    top: 36%;
+    max-height: 56vh;
+    padding: 10px;
+  }
+
+  .elf-grid {
+    grid-template-columns: 1fr;
   }
   
   .ps-btn { 
@@ -963,7 +1130,7 @@ body {
     align-items: center;
   }
   
-  #button-container {
+  .payload-buttons {
     grid-template-columns: repeat(2, 1fr);
   }
   

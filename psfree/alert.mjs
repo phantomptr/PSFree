@@ -26,13 +26,25 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 // We log the line and column numbers as well since some exceptions (like
 // SyntaxError) do not show it in the stack trace.
 
+function resetJailbreakUI() {
+  window.__psfreeJailbreakRunning = false;
+
+  const jailbreakBtn = document.getElementById('jailbreak');
+  if (jailbreakBtn) jailbreakBtn.style.display = 'flex';
+
+  const loader = document.getElementById('loader');
+  if (loader) loader.style.display = 'none';
+}
+
 addEventListener("unhandledrejection", (event) => {
   const reason = event.reason;
+  resetJailbreakUI();
   alert(`Unhandled rejection\n${reason}\n${reason.sourceURL}:${reason.line}:${reason.column}\n${reason.stack}`);
 });
 
 addEventListener("error", (event) => {
   const reason = event.error;
+  resetJailbreakUI();
   alert(`Unhandled error\n${reason}\n${reason.sourceURL}:${reason.line}:${reason.column}\n${reason.stack}`);
   return true;
 });

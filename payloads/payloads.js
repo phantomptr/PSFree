@@ -3,21 +3,78 @@
 var getPayload = function(payload, onLoadEndCallback) {
   var req = new XMLHttpRequest();
   req.open('GET', payload);
-  req.send();
   req.responseType = "arraybuffer";
+  req.timeout = 120000;
   req.onload = function (event) {
       if (onLoadEndCallback) onLoadEndCallback(req, event);
   };
+  req.onerror = function (event) {
+      if (onLoadEndCallback) onLoadEndCallback(req, event);
+  };
+  req.ontimeout = function (event) {
+      if (onLoadEndCallback) onLoadEndCallback(req, event);
+  };
+  req.send();
 }
 
 var sendPayload = function(url, data, onLoadEndCallback) {
   var req = new XMLHttpRequest();
   req.open("POST", url, true);
-  req.send(data);
-
+  req.timeout = 120000;
   req.onload = function (event) {
       if (onLoadEndCallback) onLoadEndCallback(req, event);
   };
+  req.onerror = function (event) {
+      if (onLoadEndCallback) onLoadEndCallback(req, event);
+  };
+  req.ontimeout = function (event) {
+      if (onLoadEndCallback) onLoadEndCallback(req, event);
+  };
+  req.send(data);
+}
+
+// ELF payloads are written to BinLoader as-is; raw shellcode loading would
+// not work for them.
+export function sendElfPayload(file, onDone) {
+  onDone = onDone || function () {};
+  const PS4IP = "127.0.0.1";
+
+  const statusReq = new XMLHttpRequest();
+  statusReq.open("POST", `http://${PS4IP}:9090/status`);
+  statusReq.timeout = 5000;
+  statusReq.onload = function () {
+    let responseJson = null;
+    try {
+      responseJson = JSON.parse(statusReq.responseText);
+    } catch (e) {
+      responseJson = null;
+    }
+
+    if (!responseJson || responseJson.status !== "ready") {
+      onDone(false, responseJson && responseJson.status === "busy"
+        ? "BinLoader is busy. Wait a moment and try again."
+        : "BinLoader is not running. Start Bin-Loader first.");
+      return;
+    }
+
+    getPayload(file, function (req) {
+      if (req.status !== 200 || !req.response) {
+        onDone(false, `Could not read ${file}.`);
+        return;
+      }
+
+      sendPayload(`http://${PS4IP}:9090`, req.response, function (res) {
+        onDone(res.status === 200, res.status === 200 ? "" : `BinLoader returned ${res.status}.`);
+      });
+    });
+  };
+  statusReq.onerror = function () {
+    onDone(false, "BinLoader is not running. Start Bin-Loader first.");
+  };
+  statusReq.ontimeout = function () {
+    onDone(false, "BinLoader is not responding.");
+  };
+  statusReq.send();
 }
 
 //Load payloads with GoldHEN
@@ -27,22 +84,21 @@ function Loadpayloadlocal(PLfile){ //Loading Payload via Payload Param.
 
 	// First do an initial check to see if the BinLoader server is running, ready or busy.
 	var req = new XMLHttpRequest();
-    if (PS4IP == "127.0.0.1") {
-      req.open("POST", `http://${PS4IP}:9090/status`);
-    } else {
-      req.open("GET", `http://${PS4IP}:9090/status`);
-    }
-		req.send();
+    req.open("POST", `http://${PS4IP}:9090/status`);
 		req.onerror = function(){
 			//alert("Cannot Load Payload Because The BinLoader Server Is Not Running");//<<If server is not running, alert message.
             //ServerStatus("Cannot Load Payload Because The BinLoader Server Is Not Running");
-            import('../psfree/alert.mjs');
             Loadpayloadonline(PLfile);
 			return;
 		};
 		req.onload = function(){
-			var responseJson = JSON.parse(req.responseText);
-			if (responseJson.status=="ready"){
+			var responseJson = null;
+			try {
+				responseJson = JSON.parse(req.responseText);
+			} catch (e) {
+				responseJson = null;
+			}
+			if (responseJson && responseJson.status == "ready"){
 		    getPayload(PLfile, function (req) {
 				if ((req.status === 200 || req.status === 304) && req.response) {
 				    //Sending bins via IP POST Method
@@ -52,19 +108,24 @@ function Loadpayloadlocal(PLfile){ //Loading Payload via Payload Param.
                         }else{
                             //alert('Payload not sent !');
                             setTimeout(() => {
-                                import('../psfree/alert.mjs');
                                 Loadpayloadonline(PLfile);
                             }, 3000); // 3 seconds delay
                             return;
                         }
                     })
+                } else {
+                    Loadpayloadonline(PLfile);
                 }
 			});
-			} else {
+			} else if (responseJson && responseJson.status == "busy") {
 				alert("Cannot Load Payload Because The BinLoader Server Is Busy");//<<If server is busy, alert message.
 				return;
+		  } else {
+				// Server not reachable or not responding with JSON.
+				Loadpayloadonline(PLfile);
 		  }
 	  };
+		req.send();
   }
 
 //--------------------------------------------------
@@ -73,15 +134,34 @@ function Loadpayloadlocal(PLfile){ //Loading Payload via Payload Param.
 
 // Load Payloads with exploit
 
-function Loadpayloadonline(PLfile) {
+async function Loadpayloadonline(PLfile) {
     window.payload_path = PLfile;
+
+    // The kernel is already patched, so load the payload right away.
+    if (window.__psfreeKernelPatched) {
+        window.__psfreeJailbreakRunning = true;
+        try {
+            const lapse = await import('../psfree/lapse.mjs');
+            lapse.LoadPayload().catch((e) => {
+                console.error("Failed to load payload:", e);
+                window.__psfreeJailbreakRunning = false;
+            });
+        } catch (e) {
+            console.error("Failed to load payload module:", e);
+            window.__psfreeJailbreakRunning = false;
+        }
+        return;
+    }
+
+    // Otherwise stop further payload clicks and start the exploit. The
+    // exploit will pick up window.payload_path when it finishes.
+    window.__psfreeJailbreakRunning = true;
+    import('../psfree/alert.mjs').catch(() => {
+        window.__psfreeJailbreakRunning = false;
+    });
 }
 
 // Payloads
-
-export function HEN(){
-    Loadpayloadlocal("./payloads/HEN/HEN.bin");
-}
 
 // Dumpers
 
@@ -149,14 +229,6 @@ export function load_HistoryBlocker(){
 export function load_RIFRenamer(){
     Loadpayloadlocal("./payloads/Bins/Tools/rif-renamer.bin");
 }
-  
-// export function load_Orbis(){
-//     Loadpayloadlocal("./payloads/Bins/Tools/Orbis-Toolbox-900.bin");
-// }
-
-// export function load_WebrRTE(){
-//     Loadpayloadlocal("./payloads/Bins/Tools/WebRTE_900.bin");
-// }
 
 export function load_ToDex(){
     Loadpayloadlocal("./payloads/Bins/Tools/ToDex.bin");
@@ -256,76 +328,6 @@ export function load_Linux3gb_PRO_Baikal(){
 
 export function load_Linux4gb_PRO_Baikal(){
     Loadpayloadlocal(`./payloads/Bins/Linux/fw${ps4fw}/payload-${ps4fw}-4gb-pro-baikal.bin`);
-}
-
-// Mod Menu
-
-// GTA
-
-export function load_GTAArbic127(){
-    Loadpayloadlocal("./payloads/Bins/GTA/ArabicGuy-1.0-1.27-rfoodxmodz.bin");
-}
-
-export function load_GTAArbic132(){
-    Loadpayloadlocal("./payloads/Bins/GTA/ArabicGuy-1.0-1.32-rfoodxmodz.bin");
-}
-
-export function load_GTAArbic133(){
-    Loadpayloadlocal("./payloads/Bins/GTA/ArabicGuy-1.0-1.33-rfoodxmodz.bin");
-}
-
-
-export function load_GTABQ133(){
-    Loadpayloadlocal("./payloads/Bins/GTA/BeefQueefMod-1.33.bin");
-}
-
-export function load_GTABQ134(){
-    Loadpayloadlocal("./payloads/Bins/GTA/BeefQueefMod-1.34.bin");
-}
-
-export function load_GTABQ138(){
-    Loadpayloadlocal("./payloads/Bins/GTA/BeefQueefMod-1.38.bin");
-}
-
-export function load_GTAWM132(){
-    Loadpayloadlocal("./payloads/Bins/GTA/WildeModz-1.32.bin");
-}
-
-export function load_GTAWM134(){
-    Loadpayloadlocal("./payloads/Bins/GTA/WildeModz-1.34.bin");
-}
-
-export function load_GTAWM138(){
-    Loadpayloadlocal("./payloads/Bins/GTA/WildeModz-1.38.bin");
-}
-
-// RDR2
-
-export function load_Oysters100(){
-    Loadpayloadlocal("./payloads/Bins/RDR2/OystersMenu-1.00-FREE.bin");
-}
-
-
-export function load_Oysters113(){
-    Loadpayloadlocal("./payloads/Bins/RDR2/OystersMenu-1.13-FREE.bin");
-}
-
-export function load_Oysters119(){
-    Loadpayloadlocal("./payloads/Bins/RDR2/OystersMenu-1.19-FREE.bin");
-}
-
-export function load_Oysters124(){
-    Loadpayloadlocal("./payloads/Bins/RDR2/OystersMenu-1.24-FREE.bin");
-}
-
-export function load_Oysters129(){
-    Loadpayloadlocal("./payloads/Bins/RDR2/OystersMenu-1.29-FREE.bin");
-}
-
-// AppCache
-
-export function load_AppCache(){
-    Loadpayloadlocal("./payloads/Bins/Tools/appcache-install.bin");
 }
 
 // PSFree Fix

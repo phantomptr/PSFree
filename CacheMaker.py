@@ -1,45 +1,70 @@
+import hashlib
 import os
 from datetime import datetime
 
 # Configuration
-EXCLUDED_DIRS = {'.venv', '.git', 'noneed'}
+EXCLUDED_DIRS = {'.venv', '.git', 'noneed', '__pycache__'}
 EXCLUDED_EXTENSIONS = {
     '.bat', '.txt', '.exe', '.mp4', '.py', '.bak', '.zip',
-    '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d', '.LICENSE'
+    '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d', '.license'
 }
 EXCLUDED_FILES = {'.gitignore', '.keepgithub', 'COPYING', 'LICENSE', 'MAKEFILE', 'Makefile', 'README.md', '.dockerignore',  'dockerfile', '.gitinclude'}
 OUTPUT_FILE = 'PSFree.manifest'
 
+
+def iter_manifest_files(root_dir):
+    for dirpath, dirnames, filenames in os.walk(root_dir):
+        # Skip hidden folders and excluded folders.
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in EXCLUDED_DIRS and not d.startswith('.')
+        )
+        for filename in sorted(filenames):
+            if filename.startswith('.'):
+                continue
+            filepath = os.path.join(dirpath, filename)
+            relpath = os.path.relpath(filepath, root_dir).replace(os.sep, '/')
+            ext = os.path.splitext(filename)[1].lower()
+            if (ext in EXCLUDED_EXTENSIONS or
+                filename in EXCLUDED_FILES or
+                filename == OUTPUT_FILE):
+                continue
+            yield filepath, relpath
+
+
 def create_manifest():
     root_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # Hash the cached file list and contents so that changing a binary (for
+    # example a HEN payload) also changes the manifest and triggers an
+    # application cache refresh.
+    entries = []
+    digest = hashlib.sha256()
+    for filepath, relpath in iter_manifest_files(root_dir):
+        entries.append(relpath)
+        digest.update(bytes(relpath, 'utf-8'))
+        with open(filepath, 'rb') as f:
+            while chunk := f.read(1024 * 1024):
+                digest.update(chunk)
+
     manifest_path = os.path.join(root_dir, OUTPUT_FILE)
     with open(manifest_path, 'w', encoding='utf-8') as f:
         # Write header
         f.write("CACHE MANIFEST\n")
-        f.write(f"# v1\n")
+        f.write(f"# v2\n")
+        f.write(f"# hash: {digest.hexdigest()}\n")
         f.write(f"# Generated on {datetime.now()}\n\n")
         f.write("CACHE:\n")
-        # Walk through all files
-        for dirpath, dirnames, filenames in os.walk(root_dir):
-            # Remove excluded directories (modifies the dirnames list in-place)
-            dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS]
-            for filename in filenames:
-                filepath = os.path.join(dirpath, filename)
-                relpath = os.path.relpath(filepath, root_dir)
-                # Skip excluded files, extensions and the manifest file itself
-                ext = os.path.splitext(filename)[1].lower()
-                if (ext in EXCLUDED_EXTENSIONS or
-                    filename in EXCLUDED_FILES or
-                    filename == OUTPUT_FILE):
-                    continue
-                # Write relative path to manifest
-                f.write(f"{relpath.replace(os.sep, '/')}\n")
+        for entry in entries:
+            f.write(f"{entry}\n")
         # Write network section
         f.write("\nNETWORK:\n")
         f.write("*\n")
 
     print(f"Successfully created {OUTPUT_FILE}")
-    print(f"Excluded folders: {', '.join(EXCLUDED_DIRS)}")
+    print(f"Cached files: {len(entries)}")
+    print(f"Excluded folders: {', '.join(sorted(EXCLUDED_DIRS))}")
+
 
 if __name__ == "__main__":
     create_manifest()

@@ -2,7 +2,7 @@ import sys
 import socket
 import os
 from http.server import SimpleHTTPRequestHandler
-from socketserver import TCPServer
+from socketserver import ThreadingTCPServer
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
@@ -10,15 +10,24 @@ import json
 from datetime import datetime
 import hashlib
 import urllib.request
-import re
 
 console = Console()
 
+# MIME types that Python's mimetypes table does not always provide. Without
+# these the browser refuses to run ES modules and Application Cache fails.
+SimpleHTTPRequestHandler.extensions_map.update({
+    '.mjs': 'application/javascript',
+    '.js': 'application/javascript',
+    '.manifest': 'text/cache-manifest',
+    '.bin': 'application/octet-stream',
+    '.elf': 'application/octet-stream',
+})
+
 # Configuration for manifest generation
-EXCLUDED_DIRS = {'.venv', '.git', 'noneed'}
+EXCLUDED_DIRS = {'.venv', '.git', 'noneed', '__pycache__'}
 EXCLUDED_EXTENSIONS = {
     '.bat', '.txt', '.exe', '.mp4', '.py', '.bak', '.zip',
-    '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d'
+    '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d', '.license'
 }
 EXCLUDED_FILES = {'.gitignore', 'COPYING', 'LICENSE', 'MAKEFILE', 'dockerfile'}
 OUTPUT_FILE = 'PSFree.manifest'
@@ -67,30 +76,50 @@ def get_ipv4():
         print(f"Not in Docker. Machine IPv4: {ip}")
     return ip
 
+def iter_manifest_files(root_dir):
+    for dirpath, dirnames, filenames in os.walk(root_dir):
+        # Skip hidden folders and excluded folders.
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in EXCLUDED_DIRS and not d.startswith('.')
+        )
+        for filename in sorted(filenames):
+            if filename.startswith('.'):
+                continue
+            filepath = os.path.join(dirpath, filename)
+            relpath = os.path.relpath(filepath, root_dir).replace(os.sep, '/')
+            ext = os.path.splitext(filename)[1].lower()
+            if (ext in EXCLUDED_EXTENSIONS or
+                filename in EXCLUDED_FILES or
+                filename == OUTPUT_FILE):
+                continue
+            yield filepath, relpath
+
 def create_manifest():
     root_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # Hash the cached file list and contents so that changing a binary (for
+    # example a HEN payload) also changes the manifest and triggers an
+    # application cache refresh.
+    entries = []
+    digest = hashlib.sha256()
+    for filepath, relpath in iter_manifest_files(root_dir):
+        entries.append(relpath)
+        digest.update(bytes(relpath, 'utf-8'))
+        with open(filepath, 'rb') as f:
+            while chunk := f.read(1024 * 1024):
+                digest.update(chunk)
+
     manifest_path = os.path.join(root_dir, OUTPUT_FILE)
     with open(manifest_path, 'w', encoding='utf-8') as f:
         # Write header
         f.write("CACHE MANIFEST\n")
-        f.write(f"# v1\n")
+        f.write(f"# v2\n")
+        f.write(f"# hash: {digest.hexdigest()}\n")
         f.write(f"# Generated on {datetime.now()}\n\n")
         f.write("CACHE:\n")
-        # Walk through all files
-        for dirpath, dirnames, filenames in os.walk(root_dir):
-            # Remove excluded directories (modifies the dirnames list in-place)
-            dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS]
-            for filename in filenames:
-                filepath = os.path.join(dirpath, filename)
-                relpath = os.path.relpath(filepath, root_dir)
-                # Skip excluded files, extensions and the manifest file itself
-                ext = os.path.splitext(filename)[1].lower()
-                if (ext in EXCLUDED_EXTENSIONS or
-                    filename in EXCLUDED_FILES or
-                    filename == OUTPUT_FILE):
-                    continue
-                # Write relative path to manifest
-                f.write(f"{relpath.replace(os.sep, '/')}\n")
+        for entry in entries:
+            f.write(f"{entry}\n")
         # Write network section
         f.write("\nNETWORK:\n")
         f.write("*\n")
@@ -98,13 +127,20 @@ def create_manifest():
 
 class CustomHandler(SimpleHTTPRequestHandler):
 
+    def end_headers(self):
+        path = self.path.split('?', 1)[0].lower()
+        if path == '/' or path.endswith(('.html', '.js', '.mjs', '.css', '.manifest')):
+            # Always revalidate the app shell so code updates are picked up.
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
     def do_POST(self):
         if self.path == '/generate_manifest':
             try:
                 create_manifest()
                 response = {
                     'status': 'success',
-                    'message': f'{OUTPUT_FILE} created successfully.\nThe cache has been updated, Please refresh the page.'
+                    'message': f'{OUTPUT_FILE} created successfully.\nUse Update Cache to refresh this browser.'
                 }
                 self.send_response(200)
             except Exception as e:
@@ -119,26 +155,15 @@ class CustomHandler(SimpleHTTPRequestHandler):
 
         elif self.path == '/update_exploit':
             root_dir = os.path.abspath(os.path.dirname(__file__))
+            # lapse.mjs is not updated: it carries the local payload-loading
+            # flow and the 9.00-only firmware selection.
             files_to_update = [
-                ("psfree/lapse.mjs", "https://raw.githubusercontent.com/Nazky/PSFree/refs/heads/main/psfree/lapse.mjs"),
                 ("psfree/psfree.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/psfree.mjs"),
                 ("psfree/config.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/config.mjs"),
-                ("psfree/send.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/send.mjs"),
-                ("psfree/kpatch/700.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/700.bin"),
-                ("psfree/kpatch/750.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/750.bin"),
-                ("psfree/kpatch/800.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/800.bin"),
-                ("psfree/kpatch/850.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/850.bin"),
                 ("psfree/kpatch/900.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/900.bin"),
-                ("psfree/kpatch/903.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/903.bin"),
-                ("psfree/kpatch/950.bin", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/kpatch/950.bin"),
-                ("psfree/rop/ps4/700.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/rop/ps4/700.mjs"),
-                ("psfree/rop/ps4/750.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/rop/ps4/750.mjs"),
-                ("psfree/rop/ps4/800.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/rop/ps4/800.mjs"),
-                ("psfree/rop/ps4/850.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/rop/ps4/850.mjs"),
+                ("psfree/lapse/ps4/900.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/lapse/ps4/900.mjs"),
                 ("psfree/rop/ps4/900.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/rop/ps4/900.mjs"),
-                ("psfree/rop/ps4/950.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/rop/ps4/950.mjs"),
                 ("psfree/module/chain.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/module/chain.mjs"),
-                ("psfree/module/constants.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/module/constants.mjs"),
                 ("psfree/module/int64.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/module/int64.mjs"),
                 ("psfree/module/mem.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/module/mem.mjs"),
                 ("psfree/module/memtools.mjs", "https://github.com/Nazky/PSFree/raw/refs/heads/main/psfree/module/memtools.mjs"),
@@ -149,64 +174,32 @@ class CustomHandler(SimpleHTTPRequestHandler):
             ]
             results = []
 
-            #def file_hash(data):
-            #    return hashlib.sha256(data).hexdigest()
-
-            def is_mjs_file(filename):
-                return filename.lower().endswith('.mjs')
-
             for local_rel_path, url in files_to_update:
                 try:
                     abs_local_path = os.path.abspath(os.path.join(root_dir, local_rel_path))
                     if not abs_local_path.startswith(root_dir):
                         raise ValueError(f"Invalid path {local_rel_path}")
 
-                    # Attempt to download file
                     try:
                         with urllib.request.urlopen(url) as response:
-                            raw_data = response.read()
+                            new_data = response.read()
                     except Exception as download_error:
                         results.append(f"{local_rel_path}: download failed ({download_error})")
-                        continue  # skip to next file
+                        continue
 
-                    ## If .mjs file, decode, replace strings using regex, then encode back
-                    #if is_mjs_file(local_rel_path):
-                    #    text_data = raw_data.decode('utf-8')
-                    #    text_data = re.sub(r'(?<!\.)\./kpatch\b', './psfree/kpatch', text_data)
-                    #    text_data = re.sub(r'(?<!\.)\./module\b', './module', text_data)
-                    #    text_data = re.sub(r'(?<!\.)\./rop\b', '../rop', text_data)
-                    #    text_data = text_data.replace('alert("kernel exploit succeeded!");', '//alert("kernel exploit succeeded!");')
-                    #    text_data = text_data.replace("const textarea = document.createElement('textarea');", "const textarea = document.createElement('textarea');\n       textarea.style.opacity = '0'; // Set the opacity to 0")
-                    #    text_data = text_data.replace("const fset = document.createElement('frameset');", "const fset = document.createElement('frameset');\n           fset.style.opacity = '0'; // Set the opacity to 0")
-                    #    text_data = text_data.replace("const input = document.createElement('input');", "const input = document.createElement('input');\n    input.style.opacity = '0'; // Set the opacity to 0")
-                    #    text_data = text_data.replace("const foo = document.createElement('input');", "const foo = document.createElement('input');\n    foo.style.opacity = '0'; // Set the opacity to 0")
-                    #    text_data = text_data.replace("const bar = document.createElement('a');", "const bar = document.createElement('a');\n    bar.style.opacity = '0'; // Set the opacity to 0")
-                    #    new_data = text_data.encode('utf-8')
-                    #else:
-                    new_data = raw_data
-
-                    # Read old file content if exists
-                    old_data = b""
-                    if os.path.exists(abs_local_path):
-                        with open(abs_local_path, 'rb') as f:
-                            old_data = f.read()
-
-                    # Compare hashes and write if different (need to be fixed)
-                    #if file_hash(new_data) != file_hash(old_data):
-                    #    os.makedirs(os.path.dirname(abs_local_path), exist_ok=True)
-                    #    with open(abs_local_path, 'wb') as f:
-                    #        f.write(new_data)
-                    #    results.append(f"{local_rel_path}: updated")
-                    #else:
-                    #    results.append(f"{local_rel_path}: skipped (no change)")
-                        
                     os.makedirs(os.path.dirname(abs_local_path), exist_ok=True)
                     with open(abs_local_path, 'wb') as f:
-                            f.write(new_data)
+                        f.write(new_data)
                     results.append(f"{local_rel_path}: updated")
 
                 except Exception as e:
                     results.append(f"{local_rel_path}: error ({e})")
+
+            try:
+                create_manifest()
+                results.append(f"{OUTPUT_FILE}: rebuilt; use Update Cache to refresh")
+            except Exception as e:
+                results.append(f"{OUTPUT_FILE}: rebuild failed ({e})")
 
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
@@ -239,8 +232,13 @@ console.print(
     style="bold",
 )
 
+class ThreadingServer(ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 try:
-    with TCPServer(("0.0.0.0", PORT), CustomHandler) as httpd:
+    with ThreadingServer(("0.0.0.0", PORT), CustomHandler) as httpd:
         httpd.serve_forever()
 except KeyboardInterrupt:
     console.print("\n[bold red]Server stopped by user.[/]")

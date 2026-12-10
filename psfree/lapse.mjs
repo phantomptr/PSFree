@@ -38,15 +38,7 @@ import * as rop from "./module/chain.mjs";
 import * as config from "./config.mjs";
 
 // static imports for firmware configurations
-import * as fw_ps4_700 from "./lapse/ps4/700.mjs";
-import * as fw_ps4_750 from "./lapse/ps4/750.mjs";
-import * as fw_ps4_751 from "./lapse/ps4/751.mjs";
-import * as fw_ps4_800 from "./lapse/ps4/800.mjs";
-import * as fw_ps4_850 from "./lapse/ps4/850.mjs";
-import * as fw_ps4_852 from "./lapse/ps4/852.mjs";
 import * as fw_ps4_900 from "./lapse/ps4/900.mjs";
-import * as fw_ps4_903 from "./lapse/ps4/903.mjs";
-import * as fw_ps4_950 from "./lapse/ps4/950.mjs";
 
 const t1 = performance.now();
 
@@ -57,7 +49,7 @@ const [is_ps4, version] = (() => {
   const version = value & 0xffff;
   const [lower, upper] = (() => {
     if (is_ps4) {
-      return [0x100, 0x1250];
+      return [0x900, 0x901];
     } else {
       return [0x100, 0x1020];
     }
@@ -75,33 +67,9 @@ const [is_ps4, version] = (() => {
 // set per-console/per-firmware offsets
 const fw_config = (() => {
   if (is_ps4) {
-    if (0x700 <= version && version < 0x750) {
-      // 7.00, 7.01, 7.02
-      return fw_ps4_700;
-    } else if (0x750 <= version && version < 0x751) {
-      // 7.50
-      return fw_ps4_750;
-    } else if (0x751 <= version && version < 0x800) {
-      // 7.51, 7.55
-      return fw_ps4_751;
-    } else if (0x800 <= version && version < 0x850) {
-      // 8.00, 8.01, 8.03
-      return fw_ps4_800;
-    } else if (0x850 <= version && version < 0x852) {
-      // 8.50
-      return fw_ps4_850;
-    } else if (0x852 <= version && version < 0x900) {
-      // 8.52
-      return fw_ps4_852;
-    } else if (0x900 <= version && version < 0x903) {
+    if (version === 0x900) {
       // 9.00
       return fw_ps4_900;
-    } else if (0x903 <= version && version < 0x950) {
-      // 9.03, 9.04
-      return fw_ps4_903;
-    } else if (0x950 <= version && version < 0x1000) {
-      // 9.50, 9.51, 9.60
-      return fw_ps4_950;
     }
   } else {
     // TODO: PS5
@@ -1547,8 +1515,8 @@ async function patch_kernel(kbase, kmem, p_ucred, restore_info) {
   if (!is_ps4) {
     throw RangeError("ps5 kernel patching unsupported");
   }
-  if (!(0x700 <= version && version < 0x1000)) {
-    // Only 7.00-9.60 supported
+  if (version !== 0x900) {
+    // Only 9.00 supported
     throw RangeError("kernel patching unsupported");
   }
 
@@ -1845,7 +1813,7 @@ function array_from_address(addr, size) {
 }
 
 // ChendoChap's from pOOBs4
-function runBinLoader() {
+export function runBinLoader() {
   const payload_buffer = chain.sysp("mmap", 0, 0x300000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON, -1, 0);
   const payload_loader = malloc32(0x1000);
   const loader_writer = payload_loader.backing;
@@ -1922,13 +1890,33 @@ function runBinLoader() {
   log("awaiting payload...");
 }
 
+function setLoaderText(text) {
+  const el = document.getElementById('loader-text');
+  if (el) el.textContent = text;
+}
+
 function runPayload(path) {
-  log(`loading ${path}`);
-  const xhr = new XMLHttpRequest();
-  xhr.open("GET", path, true); 
-  xhr.responseType = "arraybuffer";
-  xhr.onload = function () {
-    if (xhr.status === 200) {
+  return new Promise((resolve) => {
+    log(`loading ${path}`);
+    setLoaderText("Downloading payload...");
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", path, true);
+    xhr.responseType = "arraybuffer";
+    xhr.timeout = 120000;
+    xhr.onprogress = function (event) {
+      if (event.lengthComputable) {
+        const percent = Math.round(event.loaded / event.total * 100);
+        setLoaderText(`Downloading payload: ${percent}%`);
+      }
+    };
+    xhr.onload = function () {
+      if (xhr.status !== 200) {
+        log(`error retrieving payload, ${xhr.status}`);
+        setLoaderText("Payload download failed.");
+        resolve(false);
+        return;
+      }
+      setLoaderText("Running payload...");
       try {
         const response = new Uint8Array(xhr.response);
         const paddingLength = (4 - (response.byteLength % 4)) % 4;
@@ -1943,68 +1931,118 @@ function runPayload(path) {
         const payloadBufferShadow = array_from_address(payloadBuffer, shellcode.length);
         payloadBufferShadow.set(shellcode);
         log(`loaded ${response.byteLength} bytes for payload (+ ${paddingLength} bytes padding)`);
+        let executed = false;
         try {
           chain.call_void(payloadBuffer);
+          executed = true;
         } catch (e) {
           log(`error executing payload: ${e.message}`);
         }
         sysi("munmap", payloadBuffer, paddedBuffer.length);
+        resolve(executed);
       } catch (e) {
         log(`error in runPayload: ${e.message}`);
+        resolve(false);
       }
-    } else {
-      log(`error retrieving payload, ${xhr.status}`);
-    }
-  };
-  xhr.onerror = function () {
-    log("network error");
-  };
-  xhr.send();
+    };
+    xhr.onerror = function () {
+      log("network error");
+      setLoaderText("Payload download failed.");
+      resolve(false);
+    };
+    xhr.ontimeout = function () {
+      log("payload request timed out");
+      setLoaderText("Payload download timed out.");
+      resolve(false);
+    };
+    xhr.send();
+  });
 }
 
 kexploit().then((success) => {
-  if (success) {
-    if (sessionStorage.getItem('binloader')){
-      runBinLoader();
-    } else {
-      LoadPayload();
-    }
+  if (!success) {
+    throw new Error("kernel exploit failed");
   }
+  window.__psfreeKernelPatched = true;
+  if (sessionStorage.getItem('binloader')){
+    runBinLoader();
+    sessionStorage.removeItem('binloader');
+    window.__psfreeJailbreakRunning = false;
+  } else {
+    return LoadPayload();
+  }
+}).catch((e) => {
+  log(`jailbreak failed: ${e.message}`);
+  setLoaderText("Jailbreak failed.");
+  window.__psfreeJailbreakRunning = false;
+  sessionStorage.setItem('jbfailed', 1);
+  const loader = document.getElementById('loader');
+  if (loader) loader.style.display = 'none';
+  const jailbreakBtn = document.getElementById('jailbreak');
+  if (jailbreakBtn) jailbreakBtn.style.display = 'flex';
+  alert(`Jailbreak failed: ${e.message}\nThe page will reload so you can try again.`);
+  setTimeout(() => window.location.reload(), 1500);
 });
 
-function LoadPayload(){
-  log("The payload is going to be loaded now. Please wait...")
-  document.getElementById('loader').style.display = 'flex';
-  if (localStorage.getItem('jbsuccess') && (window.payload_path == "./payloads/GoldHEN/GoldHEN.bin" || window.payload_path == "./payloads/HEN/HEN.bin")) {
-    log("Already jailbroken !");
-    if(document.getElementById('ckbaj').checked){
-      const Confirmation = confirm("It seems you are already jailbroken.\nDo you want to run the payload again?");
-      if (Confirmation) {
-        setTimeout(() => {
-          runPayload(window.payload_path)
-          localStorage.setItem('jbsuccess', 1);
-        }, 2000);
-      } else {
-        log("Payload run cancelled.");
-      }
-    } else {
-      setTimeout(() => {
-        runPayload(window.payload_path)
-        localStorage.setItem('jbsuccess', 1);
-      }, 2000);
-    }
-  } else {
-    setTimeout(() => {
-      runPayload(window.payload_path)
-      localStorage.setItem('jbsuccess', 1);
-    }, 2000);
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+let payloadLoading = false;
+
+export async function LoadPayload(){
+  if (payloadLoading) {
+    log("Payload load already in progress.");
+    return;
   }
-  setTimeout(() => {
-    sessionStorage.setItem('jbsuccess', 1);
-    if (document.getElementById('loader').style.display == 'flex'){
-      document.getElementById('jailbreak').style.display = 'flex';
-      document.getElementById('loader').style.display = 'none';
+  payloadLoading = true;
+  log("The payload is going to be loaded now. Please wait...");
+  setLoaderText("Loading payload...");
+  const loader = document.getElementById('loader');
+  const jailbreakBtn = document.getElementById('jailbreak');
+  if (loader) loader.style.display = 'flex';
+
+  try {
+    const payloadPath = window.payload_path;
+    if (!payloadPath) {
+      log("no payload selected");
+      if (loader) loader.style.display = 'none';
+      if (jailbreakBtn) jailbreakBtn.style.display = 'flex';
+      return;
     }
+
+    if (localStorage.getItem('jbsuccess') === payloadPath) {
+      log("Already jailbroken !");
+      if(document.getElementById('ckbaj').checked){
+        const Confirmation = confirm("It seems you are already jailbroken.\nDo you want to run the payload again?");
+        if (!Confirmation) {
+          log("Payload run cancelled.");
+          if (loader) loader.style.display = 'none';
+          if (jailbreakBtn) jailbreakBtn.style.display = 'flex';
+          return;
+        }
+      }
+    }
+
+    await delay(2000);
+    const ok = await runPayload(payloadPath);
+    if (!ok) {
+      log(`failed to load payload: ${payloadPath}`);
+      setLoaderText("Payload load failed.");
+      if (loader) loader.style.display = 'none';
+      if (jailbreakBtn) jailbreakBtn.style.display = 'flex';
+      alert(`Failed to load the payload:\n${payloadPath}\nPlease try again.`);
+      return;
+    }
+
+    localStorage.setItem('jbsuccess', payloadPath);
+    sessionStorage.setItem('jbsuccess', 1);
+    log("Payload loaded successfully. Reloading...");
+    setLoaderText("Payload loaded. Reloading...");
+    await delay(2000);
     window.location.reload();
-  }, 5000);
+  } finally {
+    payloadLoading = false;
+    window.__psfreeJailbreakRunning = false;
+  }
 }

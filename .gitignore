@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Local tooling
+.claude/
+.idea/
+.vscode/
+.playwright-cli/
+*.swp
+*.tmp
+*.bak
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Logs and local output
+*.log
+output/
+
+# Environment files
+.env
+.env.*
+*.local

@@ -3,27 +3,41 @@
   <head>
     <script>
         function DLProgress(e){Percent=(Math.round(e.loaded / e.total * 100));document.title="Installing offline cache: " + Percent + "%";}
-        function DisplayCacheProgress(){setTimeout(function(){;document.title="Cache Success !";},1000);setTimeout(function(){window.location.href = document.referrer;},3000);}window.applicationCache.addEventListener("progress",DLProgress,false);window.applicationCache.oncached=function(e){DisplayCacheProgress();};window.applicationCache.onupdateready=function(e){DisplayCacheProgress();};
+        function DisplayCacheProgress(){
+          setTimeout(function(){document.title="Cache Success !";},1000);
+          setTimeout(function reloadWhenIdle(){
+            if (window.__psfreeJailbreakRunning) {
+              setTimeout(reloadWhenIdle, 3000);
+              return;
+            }
+            window.location.reload();
+          },3000);
+        }
+        if (window.applicationCache) {
+          window.applicationCache.addEventListener("progress",DLProgress,false);
+          window.applicationCache.oncached=function(e){DisplayCacheProgress();};
+          window.applicationCache.onupdateready=function(e){DisplayCacheProgress();};
+        }
     </script>
     <meta charset="UTF-8">
-    <title>PSFree</title>
+    <title>PhantomPtr PSFree</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M8 23V9h7a5 5 0 0 1 0 10h-3v4H8zm4-8h3a1 1 0 0 0 0-2h-3v2z' fill='%23FFB84D'/%3E%3C/svg%3E">
     <link rel='stylesheet' href='./css/index.css'>
   </head>
   <body>
     <!-- Floating Menu -->
     <div class="floating-menu">
       <button onclick="showpayloads()" class="menu-btn" id="payloadsbtn">Payloads</button>
-      <button class="menu-btn" id="generate-cache-btn">Force-Cache</button>
-      <button class="menu-btn" id="update-exploit">Update-Exploit</button>
+      <button class="menu-btn" id="generate-cache-btn" title="Rebuild the offline cache manifest (local server only)">Rebuild Manifest</button>
+      <button class="menu-btn" id="update-cache-btn" title="Refresh the offline cache and reload">Update Cache</button>
+      <button class="menu-btn" id="update-exploit" title="Download the latest exploit modules">Update Exploit</button>
       <button onclick="showsettings()" class="menu-btn" id="settings-btn">Settings</button>
       <button onclick="showabout()" class="menu-btn" id="about-btn">About</button>
     </div>
 
     <div class="header">
-      <div class="header-title" id="header-title">PSFree</div>
+      <div class="header-title" id="header-title">PhantomPtr PSFree</div>
     </div>
-
-    <pre id="update-results" style="white-space: pre-wrap; margin-top: 10px;"></pre>
 
     <h2 id="PS4FW">PS4 FW: 0.00 | Compatible</h2>
 
@@ -36,18 +50,19 @@
       </div>
       <div class="loader" id="loader" style="display: none;">
         <div class="loader-circle"></div>
+        <div class="loader-text" id="loader-text">Starting exploit...</div>
       </div>
     </div>
     
     <div id="payloads-page" style="display: none;">
       <nav class="floating-menu-payloads">
         <button id="toolb" onclick="showtoolspayloads()">Tools</button>
-        <button id="gameb" onclick="showgamepayloads()">Games</button>
+        <button id="elfb" onclick="showelfpayloads()">ELF</button>
         <button style="display: none;" id="linuxb" onclick="showlinuxpayloads()">Linux</button>
       </nav>
       <div id="payloads-tools" style="display: block;">
-        <h2 id="tools">Tools</h2>
-          <div class="button-container" id="button-container">
+        <h2 class="payloads-heading">Tools</h2>
+          <div class="button-container payload-buttons">
             <button id="binloader">Bin-Loader</button>
             <button data-func="load_AppDumper">App-Dumper</button>
             <button data-func="load_KernelDumper">Kernel-Dumper</button>
@@ -58,7 +73,6 @@
             <button data-func="load_FTP">FTP</button>
             <button data-func="load_HistoryBlocker">History-Blocker</button>
             <button data-func="load_KernelClock">Kernel-Clock</button>
-            <!--<button data-func="load_Orbis">Orbis-Toolbox</button>-->
             <button data-func="load_PS4Debug">PS4-Debug</button>
             <button data-func="load_ToDex">ToDex</button>
             <button data-func="load_ToDev">ToDev</button>
@@ -70,33 +84,55 @@
             <button data-func="load_ExitIDU">ExitIDU</button>
             <button data-func="load_DisableASLR">Disable-ASLR</button>
             <button data-func="load_ModuleDumper">Module-Dumper</button>
-            <!--<button data-func="load_WebrRTE">WebRTE</button>-->
             <button data-func="load_PermanentUART">Permanent-UART</button>
             <button data-func="load_PUPDecrypt">PUP-Decrypt</button>
           </div>
       </div>
-      <div id="payloads-game" style="display: none;">
-        <h2 id="tools">Game</h2>
-          <div class="button-container" id="button-container">
-            <button data-func="load_GTAArbic">GTAV-ArabicGuy-1.27</button>
-            <button data-func="load_GTAArbic3">GTAV-ArabicGuy-1.32</button>
-            <button data-func="load_GTAArbic33">GTAV-ArabicGuy-1.33</button>
-            <button data-func="load_GTABQ133">GTAV-BeefQueefMod-1.33</button>
-            <button data-func="load_GTABQ134">GTAV-BeefQueefMod-1.34</button>
-            <button data-func="load_GTABQ138">GTAV-BeefQueefMod-1.38</button>
-            <button data-func="load_GTAWM132">GTAV-WildeModz-1.32</button>
-            <button data-func="load_GTAWM133">GTAV-WildeModz-1.33</button>
-            <button data-func="load_GTAWM138">GTAV-WildeModz-1.38</button>
-            <button data-func="load_Oysters100">RDR2-OystersMenu-1.00</button>
-            <button data-func="load_Oysters113">RDR2-OystersMenu-1.13</button>
-            <button data-func="load_Oysters119">RDR2-OystersMenu-1.19</button>
-            <button data-func="load_Oysters124">RDR2-OystersMenu-1.24</button>
-            <button data-func="load_Oysters124">RDR2-OystersMenu-1.29</button>
+      <div id="payloads-elf" style="display: none;">
+        <h2 class="payloads-heading">ELF Payloads</h2>
+        <div class="elf-panel">
+          <p class="elf-note">ELF payloads are sent to the ELF-capable BinLoader on port 9090. Enable BinLoader in GoldHEN/nexHEN settings, then press Check Status. The raw Bin-Loader under Tools only loads .bin payloads.</p>
+          <div class="elf-toolbar">
+            <button id="elf-binloader-check" class="elf-tool-btn">Check Status</button>
+            <span id="elf-binloader-status" class="elf-pill">Checking...</span>
           </div>
+          <div class="elf-grid">
+            <div class="elf-card">
+              <div class="elf-name">ELF Loader</div>
+              <div class="elf-desc">elfldr.elf · 253 KB<br>Loads ELF payloads on 9.00.</div>
+              <button class="elf-send" data-elf="elfldr.elf">Send</button>
+              <div class="elf-status" data-elf-status="elfldr.elf"></div>
+            </div>
+            <div class="elf-card">
+              <div class="elf-name">FTP Server</div>
+              <div class="elf-desc">ftpsrv-ps4.elf · 162 KB<br>FTP file transfer server.</div>
+              <button class="elf-send" data-elf="ftpsrv-ps4.elf">Send</button>
+              <div class="elf-status" data-elf-status="ftpsrv-ps4.elf"></div>
+            </div>
+            <div class="elf-card">
+              <div class="elf-name">nanoDNS</div>
+              <div class="elf-desc">nanodns-ps4.elf · 97 KB<br>Lightweight DNS server for redirects.</div>
+              <button class="elf-send" data-elf="nanodns-ps4.elf">Send</button>
+              <div class="elf-status" data-elf-status="nanodns-ps4.elf"></div>
+            </div>
+            <div class="elf-card">
+              <div class="elf-name">NP Fake Signin</div>
+              <div class="elf-desc">np-fake-signin-ps4.elf · 99 KB<br>Sets the PSN sign-in state.</div>
+              <button class="elf-send" data-elf="np-fake-signin-ps4.elf">Send</button>
+              <div class="elf-status" data-elf-status="np-fake-signin-ps4.elf"></div>
+            </div>
+            <div class="elf-card">
+              <div class="elf-name">nexHEN</div>
+              <div class="elf-desc">nexHEN-PS4.elf · 1.77 MB<br>nexHEN v1.05 in ELF form.</div>
+              <button class="elf-send" data-elf="nexHEN-PS4.elf">Send</button>
+              <div class="elf-status" data-elf-status="nexHEN-PS4.elf"></div>
+            </div>
+          </div>
+        </div>
       </div>
       <div id="payloads-linux" style="display: none;">
-          <h2 id="tools">Linux</h2>
-          <div class="button-container" id="button-container">
+          <h2 class="payloads-heading">Linux</h2>
+          <div class="button-container payload-buttons">
             <h2 style="text-align: center;">PS4</h2>
             <button data-func="load_Linux">1GBVram</button>
             <button data-func="load_Linux2gb">2GBVram</button>
@@ -131,10 +167,11 @@
     <!-- About Popup -->
     <div class="overlay" id="overlay-popup"></div>
     <div class="popup" id="about-popup">
-      <h2>About PSFree</h2>
+      <h2>About PhantomPtr PSFree</h2>
       <div>
-        <p>Version: 1.5.1</p>
-        <p>A simple web interface for PS4 jailbreak.</p>
+        <p>Version: 2.0.0</p>
+        <p>Personal build for PhantomPtr. For self use only.</p>
+        <p>A simple web interface for PS4 9.00 jailbreak.</p>
       </div>
       <div class="credits">
         <h3>Credits</h3>
@@ -143,6 +180,7 @@
           <a href="https://github.com/kmeps4" target="_blank">kmeps4</a>
           <a href="https://github.com/GoldHEN" target="_blank">GoldHEN</a>
           <a href="https://github.com/Scene-Collective" target="_blank">Scene-Collective</a>
+          <a href="https://github.com/ItsJokerZz" target="_blank">ItsJokerZz</a>
           <a href="https://github.com/ps4boot" target="_blank">ps4boot</a>
           <a href="https://github.com/SiSTR0" target="_blank">SiSTR0</a>
           <a href="https://github.com/EchoStretch" target="_blank">EchoStretch</a>
@@ -153,31 +191,14 @@
     </div>
 
     <!-- Settings Popup -->
-    <div class="overlay" id="overlay-popup"></div>
     <div class="popup" id="settings-popup">
-      <h2>Settings PSFree</h2>
+      <h2>Settings PhantomPtr PSFree</h2>
       <div class="main-container">
         <div class="listfw-container">
           <div class="settings-container">
             <h3>PS4 Firmwares supported</h3>
             <div id="listfw">
-              <p>7.00</p>
-              <p>7.01</p>
-              <p>7.02</p>
-              <p>7.50</p>
-              <p>7.51</p>
-              <p>7.55</p>
-              <p>8.00</p>
-              <p>8.01</p>
-              <p>8.03</p>
-              <p>8.50</p>
-              <p>8.52</p>
               <p>9.00</p>
-              <p>9.03</p>
-              <p>9.04</p>
-              <p>9.50</p>
-              <p>9.51</p>
-              <p>9.60</p>
             </div>
           </div>
         </div>
@@ -186,6 +207,9 @@
           <div class="settings-container">
             <h3>Choose your flavor</h3>
             <div class="radio-group">
+              <label>
+                <input type="radio" name="hen" value="nexHEN" checked onchange="savejbflavor(); choosejb('nexHEN')"> nexHEN
+              </label>
               <label>
                 <input type="radio" name="hen" value="GoldHEN" onchange="savejbflavor(); choosejb('GoldHEN')"> GoldHEN
               </label>
@@ -201,6 +225,7 @@
                 <input type="checkbox" id="ckbdc" checked />
                 <span>Enable Debug Console</span>
               </label>
+              <p id="cache-status" style="margin-top: 12px;">Offline cache: checking...</p>
           </div>
         </div>
       </div>
