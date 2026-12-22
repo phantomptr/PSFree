@@ -2,239 +2,157 @@
 <html manifest="./PSFree.manifest">
   <head>
     <script>
-        function DLProgress(e){Percent=(Math.round(e.loaded / e.total * 100));document.title="Installing offline cache: " + Percent + "%";}
-        function DisplayCacheProgress(){
-          setTimeout(function(){document.title="Cache Success !";},1000);
-          setTimeout(function reloadWhenIdle(){
-            if (window.__psfreeJailbreakRunning) {
-              setTimeout(reloadWhenIdle, 3000);
-              return;
-            }
-            window.location.reload();
-          },3000);
+      function DLProgress(e) {
+        if (e.total) {
+          document.title = "Caching: " + Math.round(e.loaded / e.total * 100) + "%";
         }
-        if (window.applicationCache) {
-          window.applicationCache.addEventListener("progress",DLProgress,false);
-          window.applicationCache.oncached=function(e){DisplayCacheProgress();};
-          window.applicationCache.onupdateready=function(e){DisplayCacheProgress();};
-        }
+      }
+      function DisplayCacheProgress() {
+        document.title = "Cache ready";
+        setTimeout(function reloadWhenIdle() {
+          if (window.__psfreeJailbreakRunning) {
+            setTimeout(reloadWhenIdle, 3000);
+            return;
+          }
+          window.location.reload();
+        }, 3000);
+      }
+      if (window.applicationCache) {
+        window.applicationCache.addEventListener("progress", DLProgress, false);
+        window.applicationCache.oncached = function () { DisplayCacheProgress(); };
+        window.applicationCache.onupdateready = function () {
+          try { window.applicationCache.swapCache(); } catch (e) {}
+          DisplayCacheProgress();
+        };
+      }
     </script>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1220">
     <title>PhantomPtr PSFree</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M8 23V9h7a5 5 0 0 1 0 10h-3v4H8zm4-8h3a1 1 0 0 0 0-2h-3v2z' fill='%23FFB84D'/%3E%3C/svg%3E">
-    <link rel='stylesheet' href='./css/index.css'>
+    <link rel="stylesheet" href="./css/index.css">
   </head>
   <body>
-    <!-- Floating Menu -->
-    <div class="floating-menu">
-      <button onclick="showpayloads()" class="menu-btn" id="payloadsbtn">Payloads</button>
-      <button class="menu-btn" id="generate-cache-btn" title="Rebuild the offline cache manifest (local server only)">Rebuild Manifest</button>
-      <button class="menu-btn" id="update-cache-btn" title="Refresh the offline cache and reload">Update Cache</button>
-      <button class="menu-btn" id="update-exploit" title="Download the latest exploit modules">Update Exploit</button>
-      <button onclick="showsettings()" class="menu-btn" id="settings-btn">Settings</button>
-      <button onclick="showabout()" class="menu-btn" id="about-btn">About</button>
-    </div>
-
-    <div class="header">
-      <div class="header-title" id="header-title">PhantomPtr PSFree</div>
-    </div>
-
-    <h2 id="PS4FW">PS4 FW: 0.00 | Compatible</h2>
-
-    <div id="jailbreak-page">
-      <div class="center-btn-wrap">
-        <button id="jailbreak" class="ps-btn" title="PlayStation">
-          <!-- PlayStation SVG logo -->
-          <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <path d="M0.69116 21.9548C-0.506476 22.7935 -0.284724 24.2384 2.44769 25.1419C5.18011 26.0455 8.35603 26.2323 11.1505 25.729C11.0707 25.729 11.3102 25.729 11.1505 25.729V22.8774L8.43588 23.8C7.39792 24.1355 6.35997 24.2194 5.32202 23.9677C4.5236 23.7161 4.68328 23.2129 5.64139 22.7935L11.1505 20.7806V17.6774L3.48565 20.4452C2.52754 20.7806 1.56943 21.2839 0.69116 21.9548ZM19.2146 9.37419V17.5097C22.4881 19.1871 25.0431 17.5097 25.0431 13.1484C25.0431 8.70323 23.5261 6.69032 19.1348 5.09677C16.8193 4.25806 14.4241 3.50323 12.0288 3V27.2387L17.6178 29V8.61935C17.6178 7.69677 17.6178 7.02581 18.2565 7.27742C19.1348 7.52903 19.2146 8.45161 19.2146 9.37419ZM29.5941 20.0258C27.2787 19.1871 24.8036 18.8516 22.4083 19.1032C21.0779 19.1906 19.8294 19.5869 18.5759 20.0258V23.2968L23.7656 21.2839C24.8036 20.9484 25.8415 20.8645 26.8795 21.1161C27.6779 21.3677 27.5182 21.871 26.5601 22.2903L18.5759 25.3935V28.5806L29.5941 24.3032C30.3925 23.9677 31.1111 23.5484 31.7499 22.8774C32.3088 22.0387 32.0692 20.8645 29.5941 20.0258Z"></path> </g></svg>
-        </button>
-      </div>
-      <div class="loader" id="loader" style="display: none;">
-        <div class="loader-circle"></div>
-        <div class="loader-text" id="loader-text">Starting exploit...</div>
-      </div>
-    </div>
-    
-    <div id="payloads-page" style="display: none;">
-      <nav class="floating-menu-payloads">
-        <button id="toolb" onclick="showtoolspayloads()">Tools</button>
-        <button id="elfb" onclick="showelfpayloads()">ELF</button>
-        <button style="display: none;" id="linuxb" onclick="showlinuxpayloads()">Linux</button>
-      </nav>
-      <div id="payloads-tools" style="display: block;">
-        <h2 class="payloads-heading">Tools</h2>
-          <div class="button-container payload-buttons">
-            <button id="binloader">Bin-Loader</button>
-            <button data-func="load_AppDumper">App-Dumper</button>
-            <button data-func="load_KernelDumper">Kernel-Dumper</button>
-            <button data-func="load_VTXDumper">PS4-Dumper-VTX</button>
-            <button data-func="load_App2USB">App2USB</button>
-            <button data-func="load_DisableUpdates">Disable-Updates</button>
-            <button data-func="load_EnableUpdates">Enable-Updates</button>
-            <button data-func="load_FTP">FTP</button>
-            <button data-func="load_HistoryBlocker">History-Blocker</button>
-            <button data-func="load_KernelClock">Kernel-Clock</button>
-            <button data-func="load_PS4Debug">PS4-Debug</button>
-            <button data-func="load_ToDex">ToDex</button>
-            <button data-func="load_ToDev">ToDev</button>
-            <button data-func="load_ToKratos">ToKratos</button>
-            <button data-func="load_ToCex">ToCex</button>
-            <button data-func="load_BackupDB">Backup-DB</button>
-            <button data-func="load_RestoreDB">Restore-DB</button>
-            <button data-func="load_RIFRenamer">RIF-Renamer</button>
-            <button data-func="load_ExitIDU">ExitIDU</button>
-            <button data-func="load_DisableASLR">Disable-ASLR</button>
-            <button data-func="load_ModuleDumper">Module-Dumper</button>
-            <button data-func="load_PermanentUART">Permanent-UART</button>
-            <button data-func="load_PUPDecrypt">PUP-Decrypt</button>
-          </div>
-      </div>
-      <div id="payloads-elf" style="display: none;">
-        <h2 class="payloads-heading">ELF Payloads</h2>
-        <div class="elf-panel">
-          <p class="elf-note">ELF payloads are sent to the ELF-capable BinLoader on port 9090. Enable BinLoader in GoldHEN/nexHEN settings, then press Check Status. The raw Bin-Loader under Tools only loads .bin payloads.</p>
-          <div class="elf-toolbar">
-            <button id="elf-binloader-check" class="elf-tool-btn">Check Status</button>
-            <span id="elf-binloader-status" class="elf-pill">Checking...</span>
-          </div>
-          <div class="elf-grid">
-            <div class="elf-card">
-              <div class="elf-name">ELF Loader</div>
-              <div class="elf-desc">elfldr.elf · 253 KB<br>Loads ELF payloads on 9.00.</div>
-              <button class="elf-send" data-elf="elfldr.elf">Send</button>
-              <div class="elf-status" data-elf-status="elfldr.elf"></div>
-            </div>
-            <div class="elf-card">
-              <div class="elf-name">FTP Server</div>
-              <div class="elf-desc">ftpsrv-ps4.elf · 162 KB<br>FTP file transfer server.</div>
-              <button class="elf-send" data-elf="ftpsrv-ps4.elf">Send</button>
-              <div class="elf-status" data-elf-status="ftpsrv-ps4.elf"></div>
-            </div>
-            <div class="elf-card">
-              <div class="elf-name">nanoDNS</div>
-              <div class="elf-desc">nanodns-ps4.elf · 97 KB<br>Lightweight DNS server for redirects.</div>
-              <button class="elf-send" data-elf="nanodns-ps4.elf">Send</button>
-              <div class="elf-status" data-elf-status="nanodns-ps4.elf"></div>
-            </div>
-            <div class="elf-card">
-              <div class="elf-name">NP Fake Signin</div>
-              <div class="elf-desc">np-fake-signin-ps4.elf · 99 KB<br>Sets the PSN sign-in state.</div>
-              <button class="elf-send" data-elf="np-fake-signin-ps4.elf">Send</button>
-              <div class="elf-status" data-elf-status="np-fake-signin-ps4.elf"></div>
-            </div>
-            <div class="elf-card">
-              <div class="elf-name">nexHEN</div>
-              <div class="elf-desc">nexHEN-PS4.elf · 1.77 MB<br>nexHEN v1.05 in ELF form.</div>
-              <button class="elf-send" data-elf="nexHEN-PS4.elf">Send</button>
-              <div class="elf-status" data-elf-status="nexHEN-PS4.elf"></div>
-            </div>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+              <path d="M0.69116 21.9548C-0.506476 22.7935 -0.284724 24.2384 2.44769 25.1419C5.18011 26.0455 8.35603 26.2323 11.1505 25.729C11.0707 25.729 11.3102 25.729 11.1505 25.729V22.8774L8.43588 23.8C7.39792 24.1355 6.35997 24.2194 5.32202 23.9677C4.5236 23.7161 4.68328 23.2129 5.64139 22.7935L11.1505 20.7806V17.6774L3.48565 20.4452C2.52754 20.7806 1.56943 21.2839 0.69116 21.9548ZM19.2146 9.37419V17.5097C22.4881 19.1871 25.0431 17.5097 25.0431 13.1484C25.0431 8.70323 23.5261 6.69032 19.1348 5.09677C16.8193 4.25806 14.4241 3.50323 12.0288 3V27.2387L17.6178 29V8.61935C17.6178 7.69677 17.6178 7.02581 18.2565 7.27742C19.1348 7.52903 19.2146 8.45161 19.2146 9.37419ZM29.5941 20.0258C27.2787 19.1871 24.8036 18.8516 22.4083 19.1032C21.0779 19.1906 19.8294 19.5869 18.5759 20.0258V23.2968L23.7656 21.2839C24.8036 20.9484 25.8415 20.8645 26.8795 21.1161C27.6779 21.3677 27.5182 21.871 26.5601 22.2903L18.5759 25.3935V28.5806L29.5941 24.3032C30.3925 23.9677 31.1111 23.5484 31.7499 22.8774C32.3088 22.0387 32.0692 20.8645 29.5941 20.0258Z"></path>
+            </svg>
+          </span>
+          <div class="brand-text">
+            <div class="brand-name">PhantomPtr PSFree</div>
+            <div class="brand-sub" id="fw-status">Checking platform...</div>
           </div>
         </div>
-      </div>
-      <div id="payloads-linux" style="display: none;">
-          <h2 class="payloads-heading">Linux</h2>
-          <div class="button-container payload-buttons">
-            <h2 style="text-align: center;">PS4</h2>
-            <button data-func="load_Linux">1GBVram</button>
-            <button data-func="load_Linux2gb">2GBVram</button>
-            <button data-func="load_Linux3gb">3GBVram</button>
-            <button data-func="load_Linux4gb">4GBVram</button>
-            <h2 style="text-align: center;">PS4-PRO</h2>
-            <button data-func="load_Linux_PRO">1GBVram</button>
-            <button data-func="load_Linux2gb_PRO">2GBVram</button>
-            <button data-func="load_Linux3gb_PRO">3GBVram</button>
-            <button data-func="load_Linux4gb_PRO">4GBVram</button>
-            <h2 style="text-align: center;">PS4-Baikal</h2>
-            <button data-func="load_Linux_Baikal">1GBVram</button>
-            <button data-func="load_Linux2gb_Baikal">2GBVram</button>
-            <button data-func="load_Linux3gb_Baikal">3GBVram</button>
-            <button data-func="load_Linux4gb_Baikal">4GBVram</button>
-            <h2 style="text-align: center;">PS4-Baikal-PRO</h2>
-            <button data-func="load_Linux_PRO_Baikal">1GBVram</button>
-            <button data-func="load_Linux2gb_PRO_Baikal">2GBVram</button>
-            <button data-func="load_Linux3gb_PRO_Baikal">3GBVram</button>
-            <button data-func="load_Linux4gb_PRO_Baikal">4GBVram</button>
-          </div>
-      </div>
-    </div>
-    
-    <div id="DebugConsole">
-      <h3>Debug Console</h3>
-    
-      <div class="console" style="padding: 20px;"><pre id='console'></pre></div>
-    </div>
-    
+        <div class="topbar-actions">
+          <button class="ghost-btn" id="log-toggle" type="button" aria-expanded="false">Show log</button>
+          <button class="ghost-btn" id="settings-btn" type="button">Settings</button>
+        </div>
+      </header>
 
-    <!-- About Popup -->
+      <main class="hero">
+        <div class="status-badge idle" id="status-badge">Ready</div>
+        <h1 class="headline" id="headline">Press to jailbreak</h1>
+        <p class="subline" id="subline">Runs the PS4 9.00 exploit and loads the selected payload.</p>
+
+        <div class="action-wrap">
+          <button class="ps-btn" id="jailbreak" type="button" title="Jailbreak" aria-label="Jailbreak">
+            <span class="ps-btn-ring" aria-hidden="true"></span>
+            <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M0.69116 21.9548C-0.506476 22.7935 -0.284724 24.2384 2.44769 25.1419C5.18011 26.0455 8.35603 26.2323 11.1505 25.729C11.0707 25.729 11.3102 25.729 11.1505 25.729V22.8774L8.43588 23.8C7.39792 24.1355 6.35997 24.2194 5.32202 23.9677C4.5236 23.7161 4.68328 23.2129 5.64139 22.7935L11.1505 20.7806V17.6774L3.48565 20.4452C2.52754 20.7806 1.56943 21.2839 0.69116 21.9548ZM19.2146 9.37419V17.5097C22.4881 19.1871 25.0431 17.5097 25.0431 13.1484C25.0431 8.70323 23.5261 6.69032 19.1348 5.09677C16.8193 4.25806 14.4241 3.50323 12.0288 3V27.2387L17.6178 29V8.61935C17.6178 7.69677 17.6178 7.02581 18.2565 7.27742C19.1348 7.52903 19.2146 8.45161 19.2146 9.37419ZM29.5941 20.0258C27.2787 19.1871 24.8036 18.8516 22.4083 19.1032C21.0779 19.1906 19.8294 19.5869 18.5759 20.0258V23.2968L23.7656 21.2839C24.8036 20.9484 25.8415 20.8645 26.8795 21.1161C27.6779 21.3677 27.5182 21.871 26.5601 22.2903L18.5759 25.3935V28.5806L30.3925 23.9677L29.5941 20.0258Z" fill="currentColor"></path></g></svg>
+          </button>
+        </div>
+
+        <div class="progress" id="progress" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="status-text" id="loader-text">Ready</div>
+
+        <ol class="steps" id="steps">
+          <li class="step" data-step="exploit"><span class="step-dot"></span>Exploit</li>
+          <li class="step" data-step="payload"><span class="step-dot"></span>Payload</li>
+          <li class="step" data-step="done"><span class="step-dot"></span>Ready</li>
+        </ol>
+
+        <div class="flavor-picker" id="flavor-picker" role="group" aria-label="Payload">
+          <button class="flavor" type="button" data-flavor="nexHEN">
+            <span class="flavor-name">nexHEN</span>
+            <span class="flavor-meta">v1.10 · default</span>
+          </button>
+          <button class="flavor" type="button" data-flavor="GoldHEN">
+            <span class="flavor-name">GoldHEN</span>
+            <span class="flavor-meta">latest build</span>
+          </button>
+        </div>
+        <p class="platform-note" id="platform-note"></p>
+      </main>
+
+      <section class="log-panel" id="log-panel" hidden>
+        <div class="log-head">
+          <span>Debug log</span>
+          <button class="ghost-btn small" id="log-clear" type="button">Clear</button>
+        </div>
+        <pre id="console"></pre>
+      </section>
+    </div>
+
     <div class="overlay" id="overlay-popup"></div>
-    <div class="popup" id="about-popup">
-      <h2>About PhantomPtr PSFree</h2>
-      <div>
-        <p>Version: 2.0.0</p>
-        <p>Personal build for PhantomPtr. For self use only.</p>
-        <p>A simple web interface for PS4 9.00 jailbreak.</p>
-      </div>
-      <div class="credits">
-        <h3>Credits</h3>
-        <div class="credits-container">
-          <a href="https://github.com/Al-Azif" target="_blank">Al-Azif</a>
-          <a href="https://github.com/kmeps4" target="_blank">kmeps4</a>
-          <a href="https://github.com/GoldHEN" target="_blank">GoldHEN</a>
-          <a href="https://github.com/Scene-Collective" target="_blank">Scene-Collective</a>
-          <a href="https://github.com/ItsJokerZz" target="_blank">ItsJokerZz</a>
-          <a href="https://github.com/ps4boot" target="_blank">ps4boot</a>
-          <a href="https://github.com/SiSTR0" target="_blank">SiSTR0</a>
-          <a href="https://github.com/EchoStretch" target="_blank">EchoStretch</a>
-          <a href="https://github.com/Nazky" target="_blank">Nazky</a>
+    <div class="popup" id="settings-popup" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <button class="close-btn" id="close-settings" type="button" aria-label="Close">&times;</button>
+      <h2 id="settings-title">Settings</h2>
+
+      <div class="setting-row">
+        <div class="setting-copy">
+          <div class="setting-label">Auto-Jailbreak</div>
+          <div class="setting-hint">Start automatically 3 seconds after the page opens.</div>
         </div>
+        <label class="switch">
+          <input type="checkbox" id="ckbaj" aria-label="Auto-Jailbreak">
+          <span class="slider"></span>
+        </label>
       </div>
-      <button onclick="closeabout()" class="close-btn" id="close-about"></button>
+
+      <div class="setting-row">
+        <div class="setting-copy">
+          <div class="setting-label">Auto-Retry</div>
+          <div class="setting-hint">If an attempt fails, reload and try again up to 3 times.</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="ckbAutoRetry" checked aria-label="Auto-Retry">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-copy">
+          <div class="setting-label">Debug log</div>
+          <div class="setting-hint">Show the exploit log panel at the bottom.</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="ckbLog" aria-label="Debug log">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-section">
+        <div class="setting-label">Offline cache</div>
+        <p class="setting-hint" id="cache-status">Checking cache...</p>
+        <button class="primary-btn" id="update-cache-btn" type="button">Update Cache</button>
+      </div>
+
+      <div class="settings-section about">
+        <div class="setting-label">About</div>
+        <p class="setting-hint">PhantomPtr PSFree — personal PS4 9.00 jailbreak page. Uses the PSFree WebKit exploit and the Lapse kernel exploit.</p>
+        <p class="about-links">
+          <a href="https://github.com/Nazky/PSFree" target="_blank" rel="noopener">PSFree</a>
+          <a href="https://github.com/ItsJokerZz/nexHEN" target="_blank" rel="noopener">nexHEN</a>
+          <a href="https://github.com/GoldHEN/GoldHEN" target="_blank" rel="noopener">GoldHEN</a>
+        </p>
+      </div>
     </div>
 
-    <!-- Settings Popup -->
-    <div class="popup" id="settings-popup">
-      <h2>Settings PhantomPtr PSFree</h2>
-      <div class="main-container">
-        <div class="listfw-container">
-          <div class="settings-container">
-            <h3>PS4 Firmwares supported</h3>
-            <div id="listfw">
-              <p>9.00</p>
-            </div>
-          </div>
-        </div>
-        
-        <div class="choosejb-container">
-          <div class="settings-container">
-            <h3>Choose your flavor</h3>
-            <div class="radio-group">
-              <label>
-                <input type="radio" name="hen" value="nexHEN" checked onchange="savejbflavor(); choosejb('nexHEN')"> nexHEN
-              </label>
-              <label>
-                <input type="radio" name="hen" value="GoldHEN" onchange="savejbflavor(); choosejb('GoldHEN')"> GoldHEN
-              </label>
-              <label>
-                <input type="radio" name="hen" value="HEN" onchange="savejbflavor(); choosejb('HEN')"> HEN
-              </label>
-            </div>
-              <label>
-                <input type="checkbox" id="ckbaj" />
-                <span>Auto-Jailbreak</span>
-              </label>
-              <label>
-                <input type="checkbox" id="ckbdc" checked />
-                <span>Enable Debug Console</span>
-              </label>
-              <p id="cache-status" style="margin-top: 12px;">Offline cache: checking...</p>
-          </div>
-        </div>
-      </div>
-      
-      <div class="button-container">
-        <button data-func="load_PSFreeFix" class="install-psfrf" id="install-psfrf" style="display: none;">Install PSFree-Fix</button>
-      </div>
-      <button onclick="closesettings()" class="close-btn" id="close-settings"></button>
-    </div>
-    <script src='./js/index.js'></script>
+    <script src="./js/index.js"></script>
   </body>
 </html>

@@ -1,830 +1,961 @@
-const ckbaj = document.getElementById('ckbaj');
-const ckbdc = document.getElementById('ckbdc');
-const visibleDiv = localStorage.getItem('visibleDiv') || 'jailbreak-page';
-const savedaj = localStorage.getItem('autojbstate');
-const savedc = localStorage.getItem('dbugc');
-const menuBtns = document.querySelectorAll('.menu-btn');
-const psBtns = document.querySelectorAll('.ps-btn');
-const plsbtn = document.querySelectorAll('.button-container button');
-const consoleDev = document.getElementById("console");
+(function () {
+  "use strict";
 
+  var PAYLOADS = {
+    nexHEN: {
+      id: "nexHEN",
+      name: "nexHEN",
+      path: "./payloads/nexHEN/nexHEN-PS4.bin"
+    },
+    GoldHEN: {
+      id: "GoldHEN",
+      name: "GoldHEN",
+      path: "./payloads/GoldHEN/goldhen.bin"
+    }
+  };
 
-var ps4fw
+  var MAX_ATTEMPTS = 3;
 
-window.addEventListener('DOMContentLoaded', loadsettings);
+  var STORAGE = {
+    flavor: "psfree.flavor",
+    autoJailbreak: "psfree.autoJailbreak",
+    autoRetry: "psfree.autoRetry",
+    showLog: "psfree.showLog"
+  };
 
-document.getElementById('jailbreak').addEventListener('click', () => {
-  jailbreak();
-});
+  var SESSION = {
+    attempt: "psfree.attempt",
+    retryPending: "psfree.retryPending",
+    loaded: "psfree.loaded"
+  };
 
-document.getElementById('binloader').addEventListener('click', () => {
-  binloader();
-});
+  var els = {
+    body: document.body,
+    fwStatus: document.getElementById("fw-status"),
+    statusBadge: document.getElementById("status-badge"),
+    headline: document.getElementById("headline"),
+    subline: document.getElementById("subline"),
+    button: document.getElementById("jailbreak"),
+    progress: document.getElementById("progress"),
+    progressFill: document.getElementById("progress-fill"),
+    loaderText: document.getElementById("loader-text"),
+    steps: document.querySelectorAll(".step"),
+    flavorButtons: document.querySelectorAll(".flavor"),
+    platformNote: document.getElementById("platform-note"),
+    logPanel: document.getElementById("log-panel"),
+    logToggle: document.getElementById("log-toggle"),
+    logClear: document.getElementById("log-clear"),
+    logConsole: document.getElementById("console"),
+    settingsBtn: document.getElementById("settings-btn"),
+    settingsPopup: document.getElementById("settings-popup"),
+    overlay: document.getElementById("overlay-popup"),
+    closeSettings: document.getElementById("close-settings"),
+    ckbaj: document.getElementById("ckbaj"),
+    ckbAutoRetry: document.getElementById("ckbAutoRetry"),
+    ckbLog: document.getElementById("ckbLog"),
+    cacheStatus: document.getElementById("cache-status"),
+    updateCacheBtn: document.getElementById("update-cache-btn")
+  };
 
-document.querySelectorAll('button[data-func]').forEach(button => {
-  button.addEventListener('click', () => {
-    const payload = button.getAttribute('data-func');
-    Loadpayloads(payload);
-  });
-});
+  var platform = { isPS4: false, fw: null, supported: false, label: "" };
+  var flavor = "nexHEN";
+  var settings = { autoJailbreak: false, autoRetry: true, showLog: false };
+  var busy = false;
+  var errorState = false;
+  var countdownTimer = null;
+  var reloadTimer = null;
+  var logVisible = false;
 
-document.querySelectorAll('button[data-elf]').forEach(button => {
-  button.addEventListener('click', () => {
-    sendElf(button);
-  });
-});
+  // ---------- storage helpers ----------
 
-document.getElementById('elf-binloader-check').addEventListener('click', () => {
-  checkBinLoaderStatus();
-});
-
-document.getElementById('generate-cache-btn').addEventListener('click', () => {
-  if (window.__psfreeJailbreakRunning || window.__psfreeCacheUpdating) {
-    alert("A jailbreak or cache update is in progress. Please wait until it finishes.");
-    return;
+  function storageGet(storage, key) {
+    try {
+      return storage.getItem(key);
+    } catch (e) {
+      return null;
+    }
   }
-  fetch('./generate_manifest', { method: 'POST' })
-    .then(response => response.json())
-    .then(data => {
-      alert(data.message);
-    })
-    .catch(error => {
-      alert('Error: ' + error + "\nThis option only work on local server !\nPlease make sure you'r server is up.");
-    });
-});
 
-document.getElementById('update-cache-btn').addEventListener('click', () => {
-  if (window.__psfreeJailbreakRunning) {
-    alert("Jailbreak is in progress. Please wait until it finishes.");
-    return;
+  function storageSet(storage, key, value) {
+    try {
+      storage.setItem(key, value);
+    } catch (e) {
+      // Storage can be unavailable in private modes; ignore.
+    }
   }
-  if (window.__psfreeCacheUpdating) {
-    return;
-  }
-  updateSiteCache();
-});
 
-document.getElementById('update-exploit').addEventListener('click', () => {
-  if (window.__psfreeJailbreakRunning || window.__psfreeCacheUpdating) {
-    alert("A jailbreak or cache update is in progress. Please wait until it finishes.");
-    return;
+  function storageRemove(storage, key) {
+    try {
+      storage.removeItem(key);
+    } catch (e) {}
   }
-  if (!confirm("Update the exploit files from upstream?\nThis overwrites the local exploit modules.")) {
-    return;
-  }
-  fetch('./update_exploit', { method: 'POST' })
-    .then(res => res.json())
-    .then(data => {
-      document.getElementById('console').textContent = data.results.join('\n') + "\nUse Update Cache to apply the new files.";
-    })
-    .catch(err => {
-      alert('Error: ' + err + "\nThis option only work on local server !\nPlease make sure you'r server is up.");
-    });
-});
 
-function updateAppCache() {
-  return new Promise((resolve) => {
-    const appCache = window.applicationCache;
-    if (!appCache) {
-      resolve({ supported: false, updated: false, error: false });
+  function settingGet(key) {
+    return storageGet(localStorage, key);
+  }
+
+  function settingSet(key, value) {
+    storageSet(localStorage, key, value);
+  }
+
+  function sessionGet(key) {
+    return storageGet(sessionStorage, key);
+  }
+
+  function sessionSet(key, value) {
+    storageSet(sessionStorage, key, value);
+  }
+
+  function sessionRemove(key) {
+    storageRemove(sessionStorage, key);
+  }
+
+  // ---------- logging ----------
+
+  function logLine(text) {
+    if (!els.logConsole) return;
+    var now = new Date();
+    var h = ("0" + now.getHours()).slice(-2);
+    var m = ("0" + now.getMinutes()).slice(-2);
+    var s = ("0" + now.getSeconds()).slice(-2);
+    els.logConsole.textContent += "[" + h + ":" + m + ":" + s + "] " + text + "\n";
+    els.logConsole.scrollTop = els.logConsole.scrollHeight;
+  }
+
+  function setLogVisible(show) {
+    logVisible = !!show;
+    if (els.logPanel) {
+      if (logVisible) {
+        els.logPanel.removeAttribute("hidden");
+      } else {
+        els.logPanel.setAttribute("hidden", "");
+      }
+    }
+    if (els.logToggle) {
+      els.logToggle.textContent = logVisible ? "Hide log" : "Show log";
+      els.logToggle.setAttribute("aria-expanded", logVisible ? "true" : "false");
+    }
+  }
+
+  // ---------- settings / flavor ----------
+
+  function loadSettings() {
+    var aj = settingGet(STORAGE.autoJailbreak);
+    if (aj === null) {
+      settings.autoJailbreak = settingGet("autojbstate") === "true";
+    } else {
+      settings.autoJailbreak = aj === "1";
+    }
+
+    var ar = settingGet(STORAGE.autoRetry);
+    settings.autoRetry = ar === null ? true : ar === "1";
+
+    var lg = settingGet(STORAGE.showLog);
+    if (lg === null) {
+      settings.showLog = settingGet("dbugc") === "true";
+    } else {
+      settings.showLog = lg === "1";
+    }
+  }
+
+  function saveSetting(key, enabled) {
+    settingSet(key, enabled ? "1" : "0");
+  }
+
+  function applySettingsToUI() {
+    if (els.ckbaj) els.ckbaj.checked = settings.autoJailbreak;
+    if (els.ckbAutoRetry) els.ckbAutoRetry.checked = settings.autoRetry;
+    if (els.ckbLog) els.ckbLog.checked = settings.showLog;
+    setLogVisible(settings.showLog);
+  }
+
+  function loadFlavor() {
+    var saved = settingGet(STORAGE.flavor);
+    if (saved !== "nexHEN" && saved !== "GoldHEN") {
+      var legacy = settingGet("selectedHEN");
+      if (legacy === "GoldHEN" || legacy === "nexHEN") {
+        saved = legacy;
+      } else if (settingGet("GoldHEN") && !settingGet("nexHEN")) {
+        saved = "GoldHEN";
+      } else {
+        saved = "nexHEN";
+      }
+      settingSet(STORAGE.flavor, saved);
+    }
+    return saved;
+  }
+
+  function renderFlavor() {
+    for (var i = 0; i < els.flavorButtons.length; i++) {
+      var btn = els.flavorButtons[i];
+      var active = btn.getAttribute("data-flavor") === flavor;
+      btn.className = "flavor" + (active ? " active" : "");
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.disabled = busy;
+    }
+  }
+
+  function setFlavor(next) {
+    if (busy || !PAYLOADS[next] || flavor === next) return;
+    flavor = next;
+    settingSet(STORAGE.flavor, next);
+    renderFlavor();
+    if (errorState) return;
+    if (countdownTimer) {
+      els.subline.textContent = "Press the button to start now. Selected payload: " + PAYLOADS[flavor].name + ".";
+      return;
+    }
+    if (isLoadedSession()) {
+      var loaded = null;
+      try {
+        loaded = JSON.parse(sessionGet(SESSION.loaded) || "null");
+      } catch (e) {
+        loaded = null;
+      }
+      var loadedName = loaded && loaded.name ? loaded.name : "Payload";
+      els.subline.textContent = loadedName + " is loaded. Press the button to load " + PAYLOADS[flavor].name + ".";
+      return;
+    }
+    els.subline.textContent = "Runs the PS4 9.00 exploit and loads " + PAYLOADS[flavor].name + ".";
+  }
+
+  function isLoadedSession() {
+    return sessionGet(SESSION.loaded) !== null;
+  }
+
+  // ---------- platform ----------
+
+  function detectPlatform() {
+    var ua = navigator.userAgent || "";
+    var ps4 = /PlayStation(?:;\s*PlayStation)?(?: 4\/| 4 )?(\d+\.\d+)/.exec(ua);
+    if (ps4) {
+      var fw = ps4[1];
+      return { isPS4: true, fw: fw, supported: fw === "9.00", label: "PS4 " + fw };
+    }
+
+    var os = "Unknown";
+    if (/Android/.test(ua)) os = "Android";
+    else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
+    else if (/Macintosh/.test(ua)) os = "macOS";
+    else if (/Windows/.test(ua)) os = "Windows";
+    else if (/Linux/.test(ua)) os = "Linux";
+    return { isPS4: false, fw: null, supported: false, label: os };
+  }
+
+  function renderPlatform() {
+    if (platform.supported) {
+      els.fwStatus.textContent = "PS4 9.00 · Compatible";
+      els.fwStatus.className = "brand-sub ok";
+      els.platformNote.textContent = "";
+      els.platformNote.className = "platform-note";
+      document.title = "PhantomPtr PSFree";
+    } else if (platform.isPS4) {
+      els.fwStatus.textContent = platform.label + " · Unsupported";
+      els.fwStatus.className = "brand-sub err";
+      els.platformNote.textContent = "This jailbreak is only for PS4 firmware 9.00. Current firmware: " + platform.fw + ".";
+      els.platformNote.className = "platform-note warn";
+      document.title = "PhantomPtr PSFree | " + platform.fw;
+    } else {
+      els.fwStatus.textContent = platform.label + " · Preview";
+      els.fwStatus.className = "brand-sub warn";
+      els.platformNote.textContent = "Preview mode — open this page in the PS4 9.00 browser to jailbreak.";
+      els.platformNote.className = "platform-note warn";
+      document.title = "PhantomPtr PSFree | Preview";
+    }
+  }
+
+  // ---------- rendering state ----------
+
+  function setProgress(percent, tone) {
+    if (!els.progressFill) return;
+    var p = Math.max(0, Math.min(100, percent));
+    els.progressFill.style.width = p + "%";
+    els.progress.className = "progress" + (tone ? " " + tone : "");
+  }
+
+  function setSteps(stepName, failed) {
+    var order = ["exploit", "payload", "done"];
+    var activeIndex = order.indexOf(stepName);
+    for (var i = 0; i < els.steps.length; i++) {
+      var step = els.steps[i];
+      var idx = order.indexOf(step.getAttribute("data-step"));
+      var cls = "step";
+      if (failed && idx === activeIndex) {
+        cls += " error";
+      } else if (activeIndex === 2 && idx <= 2) {
+        cls += " done";
+      } else if (activeIndex > idx) {
+        cls += " done";
+      } else if (idx === activeIndex) {
+        cls += " active";
+      }
+      step.className = cls;
+    }
+  }
+
+  function showRunning(payload) {
+    busy = true;
+    errorState = false;
+    els.statusBadge.textContent = "Running";
+    els.statusBadge.className = "status-badge running";
+    els.headline.textContent = "Jailbreaking…";
+    els.subline.textContent = "Keep the console on. Loading " + payload.name + ".";
+    els.loaderText.textContent = "Starting exploit…";
+    els.button.className = "ps-btn busy";
+    els.button.disabled = true;
+    setProgress(5, "");
+    setSteps("exploit");
+    renderFlavor();
+  }
+
+  function showIdle() {
+    busy = false;
+    errorState = false;
+    els.statusBadge.textContent = "Ready";
+    els.statusBadge.className = "status-badge idle";
+    els.headline.textContent = "Press to jailbreak";
+    els.subline.textContent = "Runs the PS4 9.00 exploit and loads " + PAYLOADS[flavor].name + ".";
+    els.loaderText.textContent = "Ready";
+    els.button.className = "ps-btn";
+    els.button.disabled = !platform.supported;
+    setProgress(0, "");
+    setSteps("");
+    renderFlavor();
+  }
+
+  function showLoadedState(info) {
+    busy = false;
+    errorState = false;
+    var payload = PAYLOADS[info.flavor] || PAYLOADS[flavor];
+    var name = info.name || payload.name;
+    els.statusBadge.textContent = "Jailbroken";
+    els.statusBadge.className = "status-badge success";
+    els.headline.textContent = name + " loaded";
+    els.subline.textContent = "Jailbreak complete. You can close the browser and play, or press the button to load " + name + " again.";
+    els.loaderText.textContent = "Ready — " + name + " is active";
+    els.button.className = "ps-btn success";
+    els.button.disabled = !platform.supported;
+    setProgress(100, "success");
+    setSteps("done");
+    renderFlavor();
+  }
+
+  function showErrorState(message, stage) {
+    busy = false;
+    errorState = true;
+    window.__psfreeJailbreakRunning = false;
+    var stepName = stage === "payload" ? "payload" : "exploit";
+    els.statusBadge.textContent = "Failed";
+    els.statusBadge.className = "status-badge error";
+    els.headline.textContent = "Jailbreak failed";
+    els.subline.textContent = message;
+    els.loaderText.textContent = "Press the button to try again";
+    els.button.className = "ps-btn error";
+    els.button.disabled = !platform.supported;
+    setSteps(stepName, true);
+    els.progress.className = "progress error";
+    renderFlavor();
+    if (!logVisible) setLogVisible(true);
+  }
+
+  // ---------- reload handling ----------
+
+  function clearReloadTimer() {
+    if (reloadTimer) {
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
+    }
+  }
+
+  function cancelCountdown() {
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function startCountdown(seconds) {
+    var remaining = seconds;
+    cancelCountdown();
+    els.statusBadge.textContent = "Auto";
+    els.statusBadge.className = "status-badge warn";
+    els.headline.textContent = "Auto-jailbreak in " + remaining + "…";
+    els.subline.textContent = "Press the button to start now. Selected payload: " + PAYLOADS[flavor].name + ".";
+    els.loaderText.textContent = "Starting automatically…";
+    els.button.className = "ps-btn";
+    els.button.disabled = false;
+    countdownTimer = setInterval(function () {
+      remaining -= 1;
+      if (remaining <= 0) {
+        cancelCountdown();
+        startJailbreak();
+        return;
+      }
+      els.headline.textContent = "Auto-jailbreak in " + remaining + "…";
+    }, 1000);
+  }
+
+  // ---------- exploit / payload flow ----------
+
+  function errorText(error) {
+    if (!error) return "Unknown error";
+    if (typeof error === "string") return error;
+    if (error.message) return String(error.message);
+    return String(error);
+  }
+
+  function handleStage(stage, detail, progress) {
+    if (!busy && window.__psfreeJailbreakRunning !== true) return;
+    if (stage === "webkit" || stage === "kernel") {
+      setSteps("exploit");
+    } else if (stage === "payload") {
+      setSteps("payload");
+    } else if (stage === "done") {
+      setSteps("done");
+    }
+    if (typeof progress === "number") {
+      setProgress(progress, "");
+    }
+    if (detail) {
+      els.loaderText.textContent = detail;
+    }
+  }
+
+  function handleSuccess(info) {
+    cancelCountdown();
+    clearReloadTimer();
+    busy = false;
+    errorState = false;
+    window.__psfreeJailbreakRunning = false;
+
+    var payload = PAYLOADS[flavor] || PAYLOADS.nexHEN;
+    var loadedInfo = {
+      flavor: flavor,
+      name: payload.name,
+      path: payload.path,
+      at: Date.now()
+    };
+    sessionSet(SESSION.loaded, JSON.stringify(loadedInfo));
+    sessionRemove(SESSION.retryPending);
+    sessionRemove(SESSION.attempt);
+
+    els.statusBadge.textContent = "Success";
+    els.statusBadge.className = "status-badge success";
+    els.headline.textContent = payload.name + " loaded";
+    els.subline.textContent = "Jailbreak complete. Reloading to finish…";
+    els.loaderText.textContent = "Payload loaded — reloading…";
+    els.button.className = "ps-btn success";
+    els.button.disabled = true;
+    setProgress(100, "success");
+    setSteps("done");
+    renderFlavor();
+    logLine("Success: " + payload.name + " loaded.");
+
+    reloadTimer = setTimeout(function () {
+      window.location.reload();
+    }, 1500);
+  }
+
+  function handleFailure(error, stage) {
+    var message = errorText(error);
+    var st = stage || "webkit";
+    logLine("Failure (" + st + "): " + message);
+
+    if (!busy && window.__psfreeJailbreakRunning !== true) {
+      return;
+    }
+    if (errorState) {
+      return;
+    }
+    cancelCountdown();
+
+    // Payload failed after the kernel was patched: retry the payload without
+    // re-running the exploit.
+    if (st === "payload" && window.__psfreeKernelPatched) {
+      sessionRemove(SESSION.retryPending);
+      sessionRemove(SESSION.attempt);
+      showErrorState(message, "payload");
       return;
     }
 
-    let settled = false;
-    const finish = (updated, error) => {
-      if (settled) return;
-      settled = true;
-      resolve({ supported: true, updated, error: !!error });
-    };
+    var attemptRaw = parseInt(sessionGet(SESSION.attempt) || "1", 10);
+    var attempt = attemptRaw >= 1 ? attemptRaw : 1;
 
-    appCache.addEventListener('updateready', () => {
+    if (settings.autoRetry && attempt < MAX_ATTEMPTS) {
+      var next = attempt + 1;
+      sessionSet(SESSION.attempt, String(next));
+      sessionSet(SESSION.retryPending, "1");
+      busy = true;
+      errorState = false;
+      window.__psfreeJailbreakRunning = true;
+      els.statusBadge.textContent = "Retrying";
+      els.statusBadge.className = "status-badge running";
+      els.headline.textContent = "Attempt " + attempt + " failed";
+      els.subline.textContent = message;
+      els.loaderText.textContent = "Reloading to retry (" + next + "/" + MAX_ATTEMPTS + ")…";
+      els.button.className = "ps-btn busy";
+      els.button.disabled = true;
+      setSteps(st === "payload" ? "payload" : "exploit", true);
+      els.progress.className = "progress error";
+      renderFlavor();
+      logLine("Auto-retry " + next + "/" + MAX_ATTEMPTS + " after reload.");
+      reloadTimer = setTimeout(function () {
+        window.location.reload();
+      }, 1800);
+      return;
+    }
+
+    sessionRemove(SESSION.retryPending);
+    sessionRemove(SESSION.attempt);
+    showErrorState(message, st);
+  }
+
+  async function runExploitFlow(payload) {
+    if (window.__psfreeKernelPatched) {
+      var lapse = await import("../psfree/lapse.mjs");
       try {
-        appCache.swapCache();
+        var loaded = await lapse.loadPayload(payload.path);
+        if (!loaded) throw new Error("Payload load already in progress.");
       } catch (e) {
-        console.error("cache swap failed:", e);
+        handleFailure(e, e.psfreeStage || "payload");
+        return;
       }
-      finish(true, false);
+      handleSuccess({ path: payload.path });
+      return;
+    }
+
+    // alert.mjs starts psfree.mjs, which reports stages through __psfreeUI.
+    await import("../psfree/alert.mjs");
+  }
+
+  function startJailbreak(options) {
+    options = options || {};
+    if (busy) return;
+    if (!platform.supported) {
+      logLine("Jailbreak requires PS4 firmware 9.00.");
+      return;
+    }
+
+    cancelCountdown();
+    clearReloadTimer();
+    if (!options.resumeAttempt) {
+      sessionSet(SESSION.attempt, "1");
+    }
+    sessionRemove(SESSION.retryPending);
+    sessionRemove(SESSION.loaded);
+
+    busy = true;
+    errorState = false;
+    window.__psfreeJailbreakRunning = true;
+
+    var payload = PAYLOADS[flavor];
+    window.payload_path = payload.path;
+    if (els.logConsole) els.logConsole.textContent = "";
+    showRunning(payload);
+    logLine("Starting jailbreak with " + payload.name + " (attempt " + (sessionGet(SESSION.attempt) || "1") + "/" + MAX_ATTEMPTS + ")");
+
+    runExploitFlow(payload).catch(function (e) {
+      handleFailure(e, "webkit");
     });
-    appCache.addEventListener('cached', () => finish(true, false));
-    appCache.addEventListener('noupdate', () => finish(false, false));
-    appCache.addEventListener('obsolete', () => finish(false, true));
-    appCache.addEventListener('error', () => finish(false, true));
+  }
+
+  async function retryPayloadInPage() {
+    if (busy) return;
+    var payload = PAYLOADS[flavor];
+    cancelCountdown();
+    clearReloadTimer();
+    busy = true;
+    errorState = false;
+    window.__psfreeJailbreakRunning = true;
+    window.payload_path = payload.path;
+    showRunning(payload);
+    handleStage("payload", "Retrying payload...", 58);
+    logLine("Retrying payload: " + payload.name);
+    try {
+      var lapse = await import("../psfree/lapse.mjs");
+      var loaded = await lapse.loadPayload(payload.path);
+      if (!loaded) throw new Error("Payload load already in progress.");
+      handleSuccess({ path: payload.path });
+    } catch (e) {
+      handleFailure(e, e.psfreeStage || "payload");
+    }
+  }
+
+  function startFreshRetry() {
+    cancelCountdown();
+    clearReloadTimer();
+    sessionSet(SESSION.attempt, "1");
+    sessionSet(SESSION.retryPending, "1");
+    busy = true;
+    errorState = false;
+    window.__psfreeJailbreakRunning = true;
+    els.statusBadge.textContent = "Retrying";
+    els.statusBadge.className = "status-badge running";
+    els.loaderText.textContent = "Reloading to retry…";
+    els.button.className = "ps-btn busy";
+    els.button.disabled = true;
+    renderFlavor();
+    reloadTimer = setTimeout(function () {
+      window.location.reload();
+    }, 250);
+  }
+
+  function onMainButtonClick() {
+    if (busy || !platform.supported) return;
+    if (countdownTimer) {
+      cancelCountdown();
+      startJailbreak();
+      return;
+    }
+    if (errorState) {
+      if (window.__psfreeKernelPatched) {
+        retryPayloadInPage();
+      } else {
+        startFreshRetry();
+      }
+      return;
+    }
+    startJailbreak();
+  }
+
+  // ---------- settings popup ----------
+
+  function openSettings() {
+    if (els.settingsPopup) els.settingsPopup.className = "popup open";
+    if (els.overlay) els.overlay.className = "overlay open";
+    updateCacheStatus();
+  }
+
+  function closeSettings() {
+    if (els.settingsPopup) els.settingsPopup.className = "popup";
+    if (els.overlay) els.overlay.className = "overlay";
+  }
+
+  // ---------- offline cache ----------
+
+  function updateAppCache() {
+    return new Promise(function (resolve) {
+      var appCache = window.applicationCache;
+      if (!appCache) {
+        resolve({ supported: false, updated: false, error: false });
+        return;
+      }
+
+      var settled = false;
+      function finish(updated, error) {
+        if (settled) return;
+        settled = true;
+        resolve({ supported: true, updated: updated, error: !!error });
+      }
+
+      appCache.addEventListener("updateready", function () {
+        try {
+          appCache.swapCache();
+        } catch (e) {}
+        finish(true, false);
+      });
+      appCache.addEventListener("cached", function () { finish(true, false); });
+      appCache.addEventListener("noupdate", function () { finish(false, false); });
+      appCache.addEventListener("obsolete", function () { finish(false, true); });
+      appCache.addEventListener("error", function () { finish(false, true); });
+
+      try {
+        if (appCache.status !== appCache.CHECKING && appCache.status !== appCache.DOWNLOADING) {
+          appCache.update();
+        }
+      } catch (e) {
+        finish(false, true);
+      }
+
+      setTimeout(function () { finish(false, true); }, 120000);
+    });
+  }
+
+  function refreshServiceWorkerCache() {
+    if (!("serviceWorker" in navigator)) {
+      return Promise.resolve(false);
+    }
+
+    return navigator.serviceWorker.getRegistration().then(function (registration) {
+      if (!registration) return false;
+      var worker = navigator.serviceWorker.controller || registration.active;
+      if (!worker) return false;
+
+      return new Promise(function (resolve) {
+        var channel = new MessageChannel();
+        var settled = false;
+        function finish(ok) {
+          if (settled) return;
+          settled = true;
+          resolve(ok);
+        }
+        channel.port1.onmessage = function (event) {
+          finish(event.data && event.data.type === "cache-refreshed");
+        };
+        worker.postMessage({ type: "refresh-cache" }, [channel.port2]);
+        setTimeout(function () { finish(false); }, 120000);
+      });
+    }).catch(function () { return false; });
+  }
+
+  var serviceWorkerCacheChecked = false;
+
+  function checkServiceWorkerCache() {
+    if (serviceWorkerCacheChecked || !navigator.serviceWorker.controller || !navigator.onLine) {
+      return;
+    }
+    serviceWorkerCacheChecked = true;
+
+    fetch("./PSFree.manifest", { cache: "no-cache" }).then(function (response) {
+      if (!response.ok) return null;
+      return response.text();
+    }).then(function (text) {
+      if (!text) return;
+      var match = text.match(/^# hash: ([0-9a-f]+)/m);
+      if (!match) return;
+      return caches.keys().then(function (names) {
+        if (names.indexOf("phantomptr-psfree-" + match[1]) === -1) {
+          navigator.serviceWorker.controller.postMessage({ type: "refresh-cache" });
+        }
+      });
+    }).catch(function () {
+      // Offline or CacheStorage unavailable; nothing to do.
+    });
+  }
+
+  function registerServiceWorker() {
+    if (window.applicationCache || !("serviceWorker" in navigator)) {
+      return;
+    }
+    var isLocal = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    if (location.protocol !== "https:" && !isLocal) {
+      return;
+    }
 
     try {
-      if (appCache.status !== appCache.CHECKING && appCache.status !== appCache.DOWNLOADING) {
-        appCache.update();
-      }
+      navigator.serviceWorker.register("./sw.js").then(function () {
+        navigator.serviceWorker.addEventListener("controllerchange", checkServiceWorkerCache);
+        navigator.serviceWorker.ready.then(checkServiceWorkerCache).catch(function () {});
+      }).catch(function (e) {
+        console.warn("Service worker registration failed:", e);
+      });
     } catch (e) {
-      console.error("cache update failed:", e);
-      finish(false, true);
+      console.warn("Service worker registration failed:", e);
     }
-
-    // Do not leave the button stuck if the server never answers.
-    setTimeout(() => finish(false, true), 120000);
-  });
-}
-
-async function refreshServiceWorkerCache() {
-  if (!('serviceWorker' in navigator)) {
-    return false;
   }
 
-  let registration;
-  try {
-    registration = await navigator.serviceWorker.getRegistration();
-  } catch (e) {
-    return false;
-  }
-  if (!registration) {
-    return false;
-  }
+  function updateCacheStatus() {
+    var el = els.cacheStatus;
+    if (!el) return;
 
-  const worker = navigator.serviceWorker.controller || registration.active;
-  if (!worker) {
-    return false;
-  }
-
-  return await new Promise((resolve) => {
-    const channel = new MessageChannel();
-    let settled = false;
-    const finish = (ok) => {
-      if (settled) return;
-      settled = true;
-      resolve(ok);
-    };
-
-    channel.port1.onmessage = (event) => {
-      finish(event.data && event.data.type === 'cache-refreshed');
-    };
-    worker.postMessage({ type: 'refresh-cache' }, [channel.port2]);
-    setTimeout(() => finish(false), 120000);
-  });
-}
-
-let serviceWorkerCacheChecked = false;
-
-async function checkServiceWorkerCache() {
-  if (serviceWorkerCacheChecked || !navigator.serviceWorker.controller || !navigator.onLine) {
-    return;
-  }
-  serviceWorkerCacheChecked = true;
-
-  try {
-    const response = await fetch('./PSFree.manifest', { cache: 'no-cache' });
-    if (!response.ok) {
+    if (window.applicationCache) {
+      var states = {
+        0: "Not cached",
+        1: "Up to date",
+        2: "Checking...",
+        3: "Downloading...",
+        4: "Update ready",
+        5: "Obsolete"
+      };
+      el.textContent = "Offline cache: " + (states[window.applicationCache.status] || "Unknown");
       return;
     }
-    const text = await response.text();
-    const hash = (text.match(/^# hash: ([0-9a-f]+)/m) || [])[1];
-    if (!hash) {
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistration().then(function (registration) {
+        el.textContent = "Offline cache: " + (registration ? "Ready" : "Not cached");
+      }).catch(function () {
+        el.textContent = "Offline cache: unavailable";
+      });
       return;
     }
-    const names = await caches.keys();
-    if (!names.includes('phantomptr-psfree-' + hash)) {
-      navigator.serviceWorker.controller.postMessage({ type: 'refresh-cache' });
+
+    el.textContent = "Offline cache: unavailable";
+  }
+
+  async function updateSiteCache() {
+    if (busy) {
+      alert("Jailbreak is in progress. Please wait until it finishes.");
+      return;
     }
-  } catch (e) {
-    // Offline or CacheStorage unavailable; nothing to do.
-  }
-}
+    if (window.__psfreeCacheUpdating) return;
 
-function registerServiceWorker() {
-  // Application Cache is the offline mechanism on the PS4 browser.
-  if (window.applicationCache || !('serviceWorker' in navigator)) {
-    return;
-  }
-  if (location.protocol !== 'https:' &&
-      !['localhost', '127.0.0.1'].includes(location.hostname)) {
-    return;
-  }
+    var btn = els.updateCacheBtn;
+    window.__psfreeCacheUpdating = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Updating cache...";
+    }
 
-  navigator.serviceWorker.register('./sw.js').then(() => {
-    navigator.serviceWorker.addEventListener('controllerchange', checkServiceWorkerCache);
-    navigator.serviceWorker.ready.then(checkServiceWorkerCache).catch(() => {});
-  }).catch((e) => {
-    console.warn("Service worker registration failed:", e);
-  });
-}
-
-async function updateSiteCache() {
-  const btn = document.getElementById('update-cache-btn');
-  const originalTitle = document.title;
-  btn.disabled = true;
-  document.title = "Updating cache...";
-  window.__psfreeCacheUpdating = true;
-
-  try {
-    // A local server can rebuild the manifest; static hosting uses the
-    // manifest that is already deployed.
-    if (location.protocol === 'http:') {
-      try {
-        await fetch('./generate_manifest', { method: 'POST' });
-      } catch (e) {
-        // Ignore: not running on the local server.
+    try {
+      // On the local server, rebuild the manifest first.
+      if (location.protocol === "http:") {
+        try {
+          await fetch("./generate_manifest", { method: "POST" });
+        } catch (e) {}
       }
-    }
 
-    const result = await updateAppCache();
-
-    if (result.updated) {
-      alert("Cache updated. The page will reload.");
-      window.location.reload();
-      return;
-    }
-
-    if (result.supported) {
-      if (result.error) {
-        alert("Could not update the cache.\nCheck that the server is running and try again.");
-      } else {
-        alert("Cache is already up to date.");
+      var result = await updateAppCache();
+      if (result.updated) {
+        alert("Cache updated. The page will reload.");
+        window.location.reload();
+        return;
       }
-      return;
-    }
 
-    // No Application Cache: refresh the service-worker cache when available.
-    if ('serviceWorker' in navigator) {
-      let registration = null;
-      try {
-        registration = await navigator.serviceWorker.getRegistration();
-      } catch (e) {
-        registration = null;
-      }
-      if (registration) {
-        const refreshed = await refreshServiceWorkerCache();
-        if (refreshed) {
-          alert("Cache updated. The page will reload.");
-          window.location.reload();
-        } else {
+      if (result.supported) {
+        if (result.error) {
           alert("Could not update the cache.\nCheck that the server is running and try again.");
+        } else {
+          alert("Cache is already up to date.");
         }
         return;
       }
-    }
 
-    // No cache API: clear CacheStorage and force a fresh load.
-    if (window.caches) {
-      try {
-        const keys = await caches.keys();
-        await Promise.all(keys.map(key => caches.delete(key)));
-      } catch (e) {
-        console.error("failed to clear CacheStorage:", e);
+      if ("serviceWorker" in navigator) {
+        var registration = null;
+        try {
+          registration = await navigator.serviceWorker.getRegistration();
+        } catch (e) {
+          registration = null;
+        }
+        if (registration) {
+          var refreshed = await refreshServiceWorkerCache();
+          if (refreshed) {
+            alert("Cache updated. The page will reload.");
+            window.location.reload();
+          } else {
+            alert("Could not update the cache.\nCheck that the server is running and try again.");
+          }
+          return;
+        }
+      }
+
+      if (window.caches) {
+        try {
+          var keys = await caches.keys();
+          for (var i = 0; i < keys.length; i++) {
+            await caches.delete(keys[i]);
+          }
+        } catch (e) {}
+      }
+      alert("Cache cleared. The page will reload.");
+      window.location.reload(true);
+    } finally {
+      window.__psfreeCacheUpdating = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Update Cache";
       }
     }
-    alert("Cache cleared. The page will reload.");
-    window.location.reload(true);
-  } finally {
-    btn.disabled = false;
-    document.title = originalTitle;
-    window.__psfreeCacheUpdating = false;
-  }
-}
-
-ckbaj.addEventListener('change', (e) => {
-  localStorage.setItem('autojbstate', e.target.checked);
-});
-
-ckbdc.addEventListener('change', (e) => {
-  localStorage.setItem('dbugc', e.target.checked);
-  if (ckbdc.checked) {
-    document.getElementById('DebugConsole').style.display  = 'flex';
-  } else {
-    document.getElementById('DebugConsole').style.display = 'none';
-  }
-});
-
-function isHttps() {
-  return window.location.protocol === 'https:';
-}
-
-function updateCacheStatus() {
-  const el = document.getElementById('cache-status');
-  if (!el) return;
-
-  if (window.applicationCache) {
-    const states = {
-      0: 'Not cached',
-      1: 'Up to date',
-      2: 'Checking...',
-      3: 'Downloading...',
-      4: 'Update ready',
-      5: 'Obsolete'
-    };
-    el.textContent = 'Offline cache: ' + (states[window.applicationCache.status] || 'Unknown');
-    return;
   }
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistration().then((registration) => {
-      el.textContent = 'Offline cache: ' + (registration ? 'Ready' : 'Not cached');
-    }).catch(() => {
-      el.textContent = 'Offline cache: unavailable';
-    });
-    return;
-  }
+  // ---------- wiring ----------
 
-  el.textContent = 'Offline cache: unavailable';
-}
+  window.__psfreeUI = {
+    setStage: handleStage,
+    success: handleSuccess,
+    fail: handleFailure
+  };
 
-async function loadMultipleModules(files) {
-  try {
-    // Dynamically import all modules
-    const modules = await Promise.all(files.map(file => import(file)));
-    return modules; // array of imported modules
-  } catch (error) {
-    console.error("Error loading modules:", error);
-    throw error;
-  }
-}
+  function bindEvents() {
+    els.button.addEventListener("click", onMainButtonClick);
 
-function showabout() {
-  document.getElementById('about-popup').style.display = 'flex'; // Show popup
-  document.getElementById('overlay-popup').style.display = 'block'; // Show overlay
-}
-
-function closeabout() {
-  document.getElementById('about-popup').style.display = 'none'; // Hide popup
-  document.getElementById('overlay-popup').style.display = 'none'; // Hide overlay
-}
-
-function showsettings() {
-  document.getElementById('settings-popup').style.display = 'flex'; // Show popup
-  document.getElementById('overlay-popup').style.display = 'block'; // Show overlay
-  updateCacheStatus();
-}
-
-function closesettings() {
-  document.getElementById('settings-popup').style.display = 'none'; // Hide popup
-  document.getElementById('overlay-popup').style.display = 'none'; // Hide overlay
-}
-
-function CheckFW() {
-  const userAgent = navigator.userAgent;
-  const ps4Regex = /PlayStation(?:;\s*PlayStation)?(?: 4\/| 4 )?(\d+\.\d+)/;
-  const elementsToHide = [
-    'jailbreak-page', 'jailbreak', 'payloads-page',
-    'payloadsbtn', 'generate-cache-btn', 'update-exploit', 'settings-btn'
-  ];
-  
-  if (ps4Regex.test(userAgent)) {
-    // Extract firmware version using regex
-    const match = userAgent.match(ps4Regex);
-    const fwVersion = match ? match[1] : "Unknown"; // Get the firmware version or default to "Unknown"
-
-    if (fwVersion === '9.00') {
-      document.getElementById('PS4FW').textContent = `PS4 FW: ${fwVersion} | Compatible`;
-      document.getElementById('PS4FW').style.color = 'green';
-      ps4fw = fwVersion.replace('.', '');
-      document.getElementById('install-psfrf').style.display = 'flex';
-      document.getElementById('linuxb').style.display = 'flex';
-    } else {
-      document.getElementById('PS4FW').textContent = `PS4 FW: ${fwVersion || 'Unknown'} | Incompatible`;
-      document.getElementById('PS4FW').style.color = 'red';
-
-      elementsToHide.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = 'none';
-      });
+    for (var i = 0; i < els.flavorButtons.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          setFlavor(btn.getAttribute("data-flavor"));
+        });
+      })(els.flavorButtons[i]);
     }
 
-    document.title = "PhantomPtr PSFree | " + fwVersion;
-  } else {
-    let platform = 'Unknown platform';
+    els.logToggle.addEventListener("click", function () {
+      settings.showLog = !settings.showLog;
+      saveSetting(STORAGE.showLog, settings.showLog);
+      if (els.ckbLog) els.ckbLog.checked = settings.showLog;
+      setLogVisible(settings.showLog);
+    });
 
-    if (/Android/.test(userAgent)) platform = 'Android';
-    else if (/iPhone|iPad|iPod/.test(userAgent)) platform = 'iOS';
-    else if (/Macintosh/.test(userAgent)) platform = 'MacOS';
-    else if (/Windows/.test(userAgent)) platform = 'Windows';
-    else if (/Linux/.test(userAgent)) platform = 'Linux';
+    els.logClear.addEventListener("click", function () {
+      if (els.logConsole) els.logConsole.textContent = "";
+    });
 
-    document.getElementById('PS4FW').textContent = `You're not on a PS4, platform: ${platform}`;
-    document.getElementById('PS4FW').style.color = 'red';
+    els.settingsBtn.addEventListener("click", openSettings);
+    els.closeSettings.addEventListener("click", closeSettings);
+    els.overlay.addEventListener("click", closeSettings);
 
-    elementsToHide.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = 'none';
+    els.ckbaj.addEventListener("change", function (e) {
+      settings.autoJailbreak = e.target.checked;
+      saveSetting(STORAGE.autoJailbreak, settings.autoJailbreak);
+    });
+
+    els.ckbAutoRetry.addEventListener("change", function (e) {
+      settings.autoRetry = e.target.checked;
+      saveSetting(STORAGE.autoRetry, settings.autoRetry);
+    });
+
+    els.ckbLog.addEventListener("change", function (e) {
+      settings.showLog = e.target.checked;
+      saveSetting(STORAGE.showLog, settings.showLog);
+      setLogVisible(settings.showLog);
+    });
+
+    els.updateCacheBtn.addEventListener("click", function () {
+      updateSiteCache();
     });
   }
-}
 
-function checksettings() {
-  if (localStorage.getItem('HEN')) {
-    menuBtns.forEach(el => {
-      el.onmouseover = () => el.style.backgroundColor = '#00F0FF';
-      el.onmouseout = () => el.style.backgroundColor = '';
-    });
+  function init() {
+    platform = detectPlatform();
+    flavor = loadFlavor();
+    loadSettings();
+    applySettingsToUI();
+    renderPlatform();
+    renderFlavor();
+    bindEvents();
+    registerServiceWorker();
 
-    psBtns.forEach(el => {
-      el.onmouseover = () => {
-      el.style.boxShadow = '0 0px 48px #00F0FF, 0 0px 10px #000c';
-        const svg = el.querySelector('svg');
-        if (svg) svg.style.fill = '#00F0FF';
-      };
-      el.onmouseout = () => {
-        el.style.boxShadow = '';
-        const svg = el.querySelector('svg');
-        if (svg) svg.style.fill = '';
-      };
-    });
-
-    plsbtn.forEach(btn => {
-      btn.style.borderColor = '#00F0FF';
-      btn.addEventListener('mouseenter', () => {
-        btn.style.backgroundColor = '#00F0FF';
-      });
-
-      btn.addEventListener('mouseleave', () => {
-        btn.style.backgroundColor = ''; 
-      });
-    });
-
-    document.getElementById('console').style.borderColor = '#00F0FF';
-    document.getElementById('header-title').style.borderColor = '#00F0FF';
-    document.getElementById('header-title').style.textShadow = '0px 0px 15px #00F0FF';
-    
-    const containers = document.querySelectorAll('.button-container');
-    containers.forEach(container => {
-      container.style.borderColor = '#00F0FF';
-    });
-  } else {
-    menuBtns.forEach(el => {
-      el.onmouseover = () => el.style.backgroundColor = '#FFB84D';
-      el.onmouseout = () => el.style.backgroundColor = '';
-    });
-
-    psBtns.forEach(el => {
-      el.onmouseover = () => {
-        el.style.boxShadow = '0 0px 48px #FFB84D, 0 0px 10px #000c';
-        const svg = el.querySelector('svg');
-        if (svg) svg.style.fill = '#FFB84D';
-      };
-      el.onmouseout = () => {
-        el.style.boxShadow = '';
-        const svg = el.querySelector('svg');
-        if (svg) svg.style.fill = '';
-      };
-    });
-
-    plsbtn.forEach(btn => {
-      btn.style.borderColor = '#FFB84D';
-      btn.addEventListener('mouseenter', () => {
-        btn.style.backgroundColor = '#FFB84D';
-      });
-
-      btn.addEventListener('mouseleave', () => {
-        btn.style.backgroundColor = '';
-      });
-    });
-
-    document.getElementById('console').style.borderColor = '#FFB84D';
-    document.getElementById('header-title').style.borderColor = '#FFB84D';
-    document.getElementById('header-title').style.textShadow = '0px 0px 15px #FFB84D';
-
-    const containers = document.querySelectorAll('.button-container');
-    containers.forEach(container => {
-      container.style.borderColor = '#FFB84D';
-    });
-  }
-}
-
-function choosejb(hen) {
-  localStorage.removeItem('GoldHEN');
-  localStorage.removeItem('HEN');
-  localStorage.removeItem('nexHEN');
-  if (hen === 'nexHEN' || hen === 'GoldHEN' || hen === 'HEN') {
-    localStorage.setItem(hen, 1);
-  }
-  checksettings();
-}
-
-function showpayloads() {
-  if (document.getElementById('payloadsbtn').textContent == 'Payloads') {
-  document.getElementById('jailbreak-page').style.display = 'none';
-  document.getElementById('PS4FW').style.display = 'none';
-  document.getElementById('payloads-page').style.display = 'block';
-  document.getElementById('payloadsbtn').textContent = 'Jailbreak';
-  localStorage.setItem('visibleDiv', 'payloads-page');
-  }else{
-  document.getElementById('jailbreak-page').style.display = 'block';
-  document.getElementById('PS4FW').style.display = 'flex';
-  document.getElementById('payloads-page').style.display = 'none';
-  document.getElementById('payloadsbtn').textContent = 'Payloads';
-  localStorage.setItem('visibleDiv', 'jailbreak-page');
-
-  };
-  CheckFW();
-}
-
-function showtoolspayloads() {
-  document.getElementById('payloads-linux').style.display = 'none';
-  document.getElementById('payloads-elf').style.display = 'none';
-  document.getElementById('payloads-tools').style.display = 'block';
-}
-
-function showelfpayloads() {
-  document.getElementById('payloads-linux').style.display = 'none';
-  document.getElementById('payloads-tools').style.display = 'none';
-  document.getElementById('payloads-elf').style.display = 'block';
-  checkBinLoaderStatus();
-}
-
-function showlinuxpayloads() {
-  document.getElementById('payloads-linux').style.display = 'block';
-  document.getElementById('payloads-elf').style.display = 'none';
-  document.getElementById('payloads-tools').style.display = 'none';
-}
-
-function setElfPill(text, cls) {
-  const el = document.getElementById('elf-binloader-status');
-  if (!el) return;
-  el.textContent = text;
-  el.className = 'elf-pill' + (cls ? ' ' + cls : '');
-}
-
-function setElfStatus(el, text, cls) {
-  if (!el) return;
-  el.textContent = text;
-  el.className = 'elf-status' + (cls ? ' ' + cls : '');
-}
-
-function checkBinLoaderStatus() {
-  const statusEl = document.getElementById('elf-binloader-status');
-  if (!statusEl) return;
-
-  setElfPill('Checking...', '');
-
-  const req = new XMLHttpRequest();
-  req.open('POST', 'http://127.0.0.1:9090/status');
-  req.timeout = 5000;
-  req.onload = function () {
-    let responseJson = null;
+    var loaded = null;
     try {
-      responseJson = JSON.parse(req.responseText);
+      loaded = JSON.parse(sessionGet(SESSION.loaded) || "null");
     } catch (e) {
-      responseJson = null;
+      loaded = null;
     }
 
-    if (responseJson && responseJson.status === 'ready') {
-      setElfPill('Ready', 'ok');
-    } else if (responseJson && responseJson.status === 'busy') {
-      setElfPill('Busy', 'warn');
-    } else {
-      setElfPill('Not running', 'err');
+    if (loaded && loaded.flavor && PAYLOADS[loaded.flavor] && platform.supported) {
+      // Keep the picker in sync with the payload that is actually loaded.
+      flavor = loaded.flavor;
+      settingSet(STORAGE.flavor, flavor);
+      renderFlavor();
+      showLoadedState(loaded);
+      return;
     }
-  };
-  req.onerror = function () {
-    setElfPill('Not running', 'err');
-  };
-  req.ontimeout = function () {
-    setElfPill('Not running', 'err');
-  };
-  req.send();
-}
 
-let elfSending = false;
-
-async function sendElf(button) {
-  if (window.__psfreeCacheUpdating) {
-    alert("Cache update is in progress. Please wait until it finishes.");
-    return;
-  }
-  if (window.__psfreeJailbreakRunning) {
-    alert("Jailbreak is in progress. Please wait until it finishes.");
-    return;
-  }
-  if (elfSending) {
-    alert("An ELF payload is already being sent. Please wait.");
-    return;
-  }
-
-  const file = button.getAttribute('data-elf');
-  const statusEl = document.querySelector(`[data-elf-status="${file}"]`);
-  elfSending = true;
-  window.__psfreeJailbreakRunning = true;
-  button.disabled = true;
-  setElfStatus(statusEl, 'Sending...', '');
-
-  const finish = (ok, reason) => {
-    elfSending = false;
-    window.__psfreeJailbreakRunning = false;
-    button.disabled = false;
-    setElfStatus(statusEl, ok ? 'Sent to BinLoader' : (reason || 'Send failed'), ok ? 'ok' : 'err');
-    checkBinLoaderStatus();
-  };
-
-  try {
-    const payloadModule = await import('../payloads/payloads.js');
-    payloadModule.sendElfPayload('./payloads/ELF/' + file, finish);
-  } catch (e) {
-    console.error(`Failed to send ${file}:`, e);
-    finish(false, 'Could not load sender');
-  }
-}
-
-function loadjbflavor() {
-  const savedValue = localStorage.getItem('selectedHEN');
-  if (savedValue) {
-    const radio = document.querySelector(`input[name="hen"][value="${savedValue}"]`);
-    if (radio) {
-      radio.checked = true;
+    if (sessionGet(SESSION.retryPending) === "1" && platform.supported) {
+      sessionRemove(SESSION.retryPending);
+      showIdle();
+      els.logConsole.textContent = "";
+      els.statusBadge.textContent = "Retrying";
+      els.statusBadge.className = "status-badge running";
+      els.headline.textContent = "Retrying jailbreak…";
+      els.subline.textContent = "Attempt " + (sessionGet(SESSION.attempt) || "1") + " of " + MAX_ATTEMPTS;
+      els.loaderText.textContent = "Starting exploit…";
+      els.button.className = "ps-btn busy";
+      els.button.disabled = true;
+      reloadTimer = setTimeout(function () {
+        startJailbreak({ resumeAttempt: true });
+      }, 500);
+      return;
     }
-  }
-}
 
-function savejbflavor() {
-  const radios = document.querySelectorAll('input[name="hen"]');
-  radios.forEach(radio => {
-    if (radio.checked) {
-      localStorage.setItem('selectedHEN', radio.value);
-    }
-  });
-}
-
-function loadajbsettings(){
-  if (savedaj !== null) {
-    ckbaj.checked = savedaj === 'true';
-  }
-
-  if (savedc !== null){
-    ckbdc.checked = savedc === 'true';
-  }
-
-  if (ckbaj.checked && ps4fw === '900') {
-    if (sessionStorage.getItem('jbsuccess')) {
-      consoleDev.append(`Already jailbroken !\n`);
-      consoleDev.scrollTop = consoleDev.scrollHeight;
-    } else if (sessionStorage.getItem('jbfailed')) {
-      sessionStorage.removeItem('jbfailed');
-      consoleDev.append(`Auto jailbreak paused after a failure. Press PlayStation to try again.\n`);
-      consoleDev.scrollTop = consoleDev.scrollHeight;
-    } else {
-      document.getElementById('jailbreak').style.display = 'none';
-      consoleDev.append(`Auto jailbreaking... Please wait for a few seconds.\n`);
-      consoleDev.scrollTop = consoleDev.scrollHeight;
-      setTimeout(() => {
-        jailbreak();
-      }, 3000);
+    showIdle();
+    if (platform.supported && settings.autoJailbreak) {
+      startCountdown(3);
     }
   }
 
-  if (ckbdc.checked) {
-    document.getElementById('DebugConsole').style.display  = 'flex';
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
   } else {
-    document.getElementById('DebugConsole').style.display = 'none';
+    init();
   }
-
-  if (isHttps()) {
-    const btn1 = document.getElementById('generate-cache-btn');
-    const btn2 = document.getElementById('update-exploit');
-    if (btn1) btn1.style.display = 'none';
-    if (btn2) btn2.style.display = 'none';
-  }
-
-  if (ps4fw === '900') {
-    if (visibleDiv === 'jailbreak-page') {
-      document.getElementById('jailbreak-page').style.display = 'block';
-      document.getElementById('PS4FW').style.display = 'flex';
-      document.getElementById('payloads-page').style.display = 'none';
-      document.getElementById('payloadsbtn').textContent = 'Payloads';
-    } else {
-      document.getElementById('jailbreak-page').style.display = 'none';
-      document.getElementById('PS4FW').style.display = 'none';
-      document.getElementById('payloads-page').style.display = 'block';
-      document.getElementById('payloadsbtn').textContent = 'Jailbreak';
-      localStorage.setItem('visibleDiv', 'payloads-page');
-    }
-  }
-}
-
-let jailbreakRunning = false;
-
-async function selectJailbreakFlavor() {
-  const JailbreakModule = await import('../payloads/Jailbreak.js');
-  const flavor = localStorage.getItem('nexHEN') ? 'nexHEN'
-    : localStorage.getItem('GoldHEN') ? 'GoldHEN'
-    : localStorage.getItem('HEN') ? 'HEN'
-    : 'nexHEN';
-
-  if (!JailbreakModule || typeof JailbreakModule[flavor] !== 'function') {
-    throw new Error(`${flavor} function not found in Jailbreak.js module`);
-  }
-  JailbreakModule[flavor]();
-}
-
-async function jailbreak() {
-  if (window.__psfreeCacheUpdating) {
-    consoleDev.append(`A cache update is in progress, please wait...\n`);
-    consoleDev.scrollTop = consoleDev.scrollHeight;
-    return;
-  }
-  if (jailbreakRunning || window.__psfreeJailbreakRunning) {
-    consoleDev.append(`A jailbreak is already in progress, please wait...\n`);
-    consoleDev.scrollTop = consoleDev.scrollHeight;
-    return;
-  }
-
-  jailbreakRunning = true;
-  window.__psfreeJailbreakRunning = true;
-  const jailbreakBtn = document.getElementById('jailbreak');
-  const loader = document.getElementById('loader');
-  const loaderText = document.getElementById('loader-text');
-
-  try {
-    // Clicking PlayStation always runs the selected HEN payload.
-    sessionStorage.removeItem('binloader');
-
-    // The kernel is already patched in this page, so only resend the payload.
-    if (window.__psfreeKernelPatched) {
-      await selectJailbreakFlavor();
-      const lapse = await import('../psfree/lapse.mjs');
-      lapse.LoadPayload().catch((e) => {
-        console.error("Failed to load payload:", e);
-        jailbreakBtn.style.display = 'flex';
-        window.__psfreeJailbreakRunning = false;
-      });
-      return;
-    }
-
-    jailbreakBtn.style.display = 'none';
-    if (loaderText) loaderText.textContent = "Running kernel exploit...";
-    if (loader) loader.style.display = 'flex';
-
-    // Set window.payload_path before the exploit starts so the payload
-    // loader always knows which payload to run.
-    await selectJailbreakFlavor();
-    await import('../psfree/alert.mjs');
-    console.log("All modules are loaded!");
-  } catch (e) {
-    console.error("Failed to jailbreak:", e);
-    jailbreakBtn.style.display = 'flex';
-    if (loader) loader.style.display = 'none';
-    window.__psfreeJailbreakRunning = false;
-    consoleDev.append(`Jailbreak failed: ${e.message}\nPlease try again.\n`);
-    consoleDev.scrollTop = consoleDev.scrollHeight;
-  } finally {
-    jailbreakRunning = false;
-  }
-}
-
-async function binloader() {
-  if (window.__psfreeCacheUpdating) {
-    alert("Cache update is in progress. Please wait until it finishes.");
-    return;
-  }
-  if (window.__psfreeJailbreakRunning) {
-    alert("Jailbreak is in progress. Please wait until it finishes.");
-    return;
-  }
-
-  window.__psfreeJailbreakRunning = true;
-  try {
-    sessionStorage.setItem('binloader', 1);
-    if (window.__psfreeKernelPatched) {
-      const lapse = await import('../psfree/lapse.mjs');
-      lapse.runBinLoader();
-      sessionStorage.removeItem('binloader');
-      window.__psfreeJailbreakRunning = false;
-      return;
-    }
-    await import('../psfree/alert.mjs');
-    console.log("All modules are loaded!");
-  } catch (e) {
-    console.error("Failed to start Bin-Loader:", e);
-    window.__psfreeJailbreakRunning = false;
-  }
-}
-
-async function Loadpayloads(payload) {
-  if (window.__psfreeCacheUpdating) {
-    alert("Cache update is in progress. Please wait until it finishes.");
-    return;
-  }
-  if (window.__psfreeJailbreakRunning) {
-    alert("Jailbreak is in progress. Please wait until it finishes.");
-    return;
-  }
-
-  try {
-    sessionStorage.removeItem('binloader');
-    const modules = await loadMultipleModules([
-      '../payloads/payloads.js'
-    ]);
-    console.log("All modules are loaded!");
-
-    const payloadModule = modules[0];
-    if (payloadModule && typeof payloadModule[payload] === 'function') {
-      payloadModule[payload]();
-    } else {
-      console.error(`${payload} function not found in payloads.js module`);
-    }
-  } catch (e) {
-    console.error(`Failed to load ${payload}:`, e);
-  }
-}
-
-function loadsettings() {
-  CheckFW();
-  loadajbsettings();
-  loadjbflavor();
-  checksettings();
-  registerServiceWorker();
-}
+})();

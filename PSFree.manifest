@@ -1,61 +1,13 @@
 CACHE MANIFEST
 # v2
-# hash: 3c7334ccbeb2712392659d79ac224975cd5097c04362d281915dcdefef586088
-# Generated on 2026-12-10 00:23:33.151461
+# hash: 2e6c9ca563c9d87fbbe70ab04e699ea04cb660071a09e34e4934d9838c3e6bd7
 
 CACHE:
 index.html
 sw.js
 css/index.css
 js/index.js
-payloads/Jailbreak.js
-payloads/payloads.js
-payloads/Bins/Dumper/app-dumper.bin
-payloads/Bins/Dumper/kernel-dumper.bin
-payloads/Bins/Dumper/module-dumper.bin
-payloads/Bins/Dumper/ps4-dumper-vtx-900.bin
-payloads/Bins/Linux/fw900/payload-900-1gb-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-1gb-pro-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-1gb-pro.bin
-payloads/Bins/Linux/fw900/payload-900-1gb.bin
-payloads/Bins/Linux/fw900/payload-900-2gb-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-2gb-pro-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-2gb-pro.bin
-payloads/Bins/Linux/fw900/payload-900-2gb.bin
-payloads/Bins/Linux/fw900/payload-900-3gb-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-3gb-pro-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-3gb-pro.bin
-payloads/Bins/Linux/fw900/payload-900-3gb.bin
-payloads/Bins/Linux/fw900/payload-900-4gb-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-4gb-pro-baikal.bin
-payloads/Bins/Linux/fw900/payload-900-4gb-pro.bin
-payloads/Bins/Linux/fw900/payload-900-4gb.bin
-payloads/Bins/Tools/ToCex.bin
-payloads/Bins/Tools/ToDev.bin
-payloads/Bins/Tools/ToDex.bin
-payloads/Bins/Tools/ToKratos.bin
-payloads/Bins/Tools/app2usb.bin
-payloads/Bins/Tools/backup.bin
-payloads/Bins/Tools/disable-aslr.bin
-payloads/Bins/Tools/disable-updates.bin
-payloads/Bins/Tools/enable-updates.bin
-payloads/Bins/Tools/exit-idu.bin
-payloads/Bins/Tools/ftp.bin
-payloads/Bins/Tools/history-blocker.bin
-payloads/Bins/Tools/kernel-clock.bin
-payloads/Bins/Tools/permanent-uart.bin
-payloads/Bins/Tools/ps4-psfree-fix.bin
-payloads/Bins/Tools/ps4debug.bin
-payloads/Bins/Tools/pup-decrypt.bin
-payloads/Bins/Tools/restore.bin
-payloads/Bins/Tools/rif-renamer.bin
-payloads/ELF/elfldr.elf
-payloads/ELF/ftpsrv-ps4.elf
-payloads/ELF/nanodns-ps4.elf
-payloads/ELF/nexHEN-PS4.elf
-payloads/ELF/np-fake-signin-ps4.elf
 payloads/GoldHEN/goldhen.bin
-payloads/HEN/hen.bin
 payloads/nexHEN/nexHEN-PS4.bin
 psfree/alert.mjs
 psfree/config.mjs

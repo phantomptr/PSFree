@@ -1,9 +1,8 @@
 import hashlib
 import os
-from datetime import datetime
 
 # Configuration
-EXCLUDED_DIRS = {'.venv', '.git', 'noneed', '__pycache__'}
+EXCLUDED_DIRS = {'.venv', '.git', 'noneed', '__pycache__', 'output'}
 EXCLUDED_EXTENSIONS = {
     '.bat', '.txt', '.exe', '.mp4', '.py', '.bak', '.zip',
     '.mp3', '.sh', '.h', '.c', '.o', '.ld', '.md', '.d', '.license'
@@ -48,12 +47,13 @@ def create_manifest():
                 digest.update(chunk)
 
     manifest_path = os.path.join(root_dir, OUTPUT_FILE)
-    with open(manifest_path, 'w', encoding='utf-8') as f:
-        # Write header
+    with open(manifest_path, 'w', encoding='utf-8', newline='\n') as f:
+        # Write header. Keep the file deterministic so regenerating it without
+        # changes does not force browsers to re-download the cache.
         f.write("CACHE MANIFEST\n")
         f.write(f"# v2\n")
         f.write(f"# hash: {digest.hexdigest()}\n")
-        f.write(f"# Generated on {datetime.now()}\n\n")
+        f.write("\n")
         f.write("CACHE:\n")
         for entry in entries:
             f.write(f"{entry}\n")

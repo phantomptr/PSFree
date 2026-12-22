@@ -15,40 +15,41 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
-// We can't just open a console on the ps4 browser, make sure the errors thrown
-// by our program are alerted.
+// We can't just open a console on the ps4 browser, so every failure has to be
+// surfaced to the page. The UI installs window.__psfreeUI to show the error and
+// handle retries. Keep a plain alert() fallback for standalone use.
 
-// We don't use a custom logging function to avoid a dependency on a logging
-// module since we want this file to stand alone. We don't want to copy the
-// log function here either for the sake avoiding dependencies since using
-// alert() is good enough.
+function describeError(reason) {
+  if (reason === null || reason === undefined) {
+    return "Unknown error";
+  }
+  if (typeof reason === "object") {
+    const name = reason.name ? `${reason.name}: ` : "";
+    const message = reason.message !== undefined ? reason.message : String(reason);
+    return `${name}${message}`;
+  }
+  return String(reason);
+}
 
-// We log the line and column numbers as well since some exceptions (like
-// SyntaxError) do not show it in the stack trace.
-
-function resetJailbreakUI() {
-  window.__psfreeJailbreakRunning = false;
-
-  const jailbreakBtn = document.getElementById('jailbreak');
-  if (jailbreakBtn) jailbreakBtn.style.display = 'flex';
-
-  const loader = document.getElementById('loader');
-  if (loader) loader.style.display = 'none';
+function reportError(reason, stage) {
+  const ui = window.__psfreeUI;
+  if (ui && typeof ui.fail === "function") {
+    ui.fail(reason, stage);
+    return;
+  }
+  const stack = reason && reason.stack ? `\n${reason.stack}` : "";
+  alert(`Unhandled error\n${describeError(reason)}${stack}`);
 }
 
 addEventListener("unhandledrejection", (event) => {
-  const reason = event.reason;
-  resetJailbreakUI();
-  alert(`Unhandled rejection\n${reason}\n${reason.sourceURL}:${reason.line}:${reason.column}\n${reason.stack}`);
+  reportError(event.reason, "webkit");
 });
 
 addEventListener("error", (event) => {
-  const reason = event.error;
-  resetJailbreakUI();
-  alert(`Unhandled error\n${reason}\n${reason.sourceURL}:${reason.line}:${reason.column}\n${reason.stack}`);
+  reportError(event.error || event.message || "Unknown error", "webkit");
   return true;
 });
 
-// we have to dynamically import the program if we want to catch its syntax
-// errors
-import("./psfree.mjs");
+// We have to dynamically import the program if we want to catch its syntax
+// errors.
+import("./psfree.mjs").catch((e) => reportError(e, "webkit"));

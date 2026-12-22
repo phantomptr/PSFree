@@ -819,23 +819,54 @@ async function make_arw(reader, view2, pop) {
   make_arw._buffer = bt.buffer;
 }
 
-async function main() {
-  log("STAGE: UAF SSV");
-  const [fsets, indices] = prepare_uaf();
-  const [view, [view2, pop]] = await uaf_ssv(fsets, indices[1], indices[0]);
-
-  log("STAGE: get string relative read primitive");
-  const rdr = await make_rdr(view);
-
-  for (const fset of fsets) {
-    fset.rows = "";
-    fset.cols = "";
+function reportStage(stage, detail, progress) {
+  const ui = window.__psfreeUI;
+  if (ui && typeof ui.setStage === "function") {
+    try {
+      ui.setStage(stage, detail, progress);
+    } catch (e) {
+      // UI errors must never abort the exploit.
+    }
   }
+}
 
-  log("STAGE: achieve arbitrary read/write primitive");
-  await make_arw(rdr, view2, pop);
+function reportFail(error, stage) {
+  const ui = window.__psfreeUI;
+  if (ui && typeof ui.fail === "function") {
+    ui.fail(error, stage);
+    return;
+  }
+  throw error;
+}
 
-  clear_log();
-  import("./lapse.mjs");
+async function main() {
+  try {
+    reportStage("webkit", "Running browser exploit...", 6);
+    log("STAGE: UAF SSV");
+    const [fsets, indices] = prepare_uaf();
+    const [view, [view2, pop]] = await uaf_ssv(fsets, indices[1], indices[0]);
+
+    log("STAGE: get string relative read primitive");
+    const rdr = await make_rdr(view);
+
+    for (const fset of fsets) {
+      fset.rows = "";
+      fset.cols = "";
+    }
+
+    log("STAGE: achieve arbitrary read/write primitive");
+    await make_arw(rdr, view2, pop);
+
+    clear_log();
+    reportStage("kernel", "Running kernel exploit...", 15);
+    const lapse = await import("./lapse.mjs");
+    try {
+      await lapse.start();
+    } catch (e) {
+      reportFail(e, e.psfreeStage || "kernel");
+    }
+  } catch (e) {
+    reportFail(e, "webkit");
+  }
 }
 main();
