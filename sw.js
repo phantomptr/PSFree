@@ -64,6 +64,26 @@ self.addEventListener('message', (event) => {
   );
 });
 
+function isAppShell(request, url) {
+  if (request.mode === 'navigate') {
+    return true;
+  }
+  return /\.(html|js|mjs|css)$/.test(url.pathname);
+}
+
+async function putInCache(request, response) {
+  try {
+    const names = await caches.keys();
+    const name = names.filter((n) => n.startsWith(CACHE_PREFIX)).sort().pop();
+    if (name) {
+      const cache = await caches.open(name);
+      await cache.put(request, response);
+    }
+  } catch (error) {
+    // Cache writes are best effort.
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') {
@@ -78,6 +98,33 @@ self.addEventListener('fetch', (event) => {
   // Always check the manifest online so cache updates are visible.
   if (url.pathname.endsWith('/PSFree.manifest')) {
     event.respondWith(fetch(request).catch(() => caches.match(request)));
+    return;
+  }
+
+  // Keep the page shell fresh when online, and fall back to the offline cache
+  // when the network is unavailable.
+  if (isAppShell(request, url)) {
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(request);
+        if (fresh && fresh.ok) {
+          await putInCache(request, fresh.clone());
+        }
+        return fresh;
+      } catch (error) {
+        const cached = await caches.match(request, { ignoreSearch: true });
+        if (cached) {
+          return cached;
+        }
+        if (request.mode === 'navigate') {
+          const fallback = await caches.match('./index.html', { ignoreSearch: true });
+          if (fallback) {
+            return fallback;
+          }
+        }
+        throw error;
+      }
+    })());
     return;
   }
 

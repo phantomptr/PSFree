@@ -1,10 +1,10 @@
 # PhantomPtr PSFree
 
-Personal PS4 9.00 jailbreak site for PhantomPtr. This is a self-use build only;
-it is not a public, supported, or redistributed release.
+Personal PS4 9.00 one-tap jailbreak page for PhantomPtr. This is a self-use
+build only; it is not a public, supported, or redistributed release.
 
-The site is based on PSFree and hosts the kernel exploit plus the selected HEN
-payload. Supported firmware is **PS4 9.00 only**.
+The page runs the PSFree WebKit exploit and the Lapse kernel exploit, then
+loads a homebrew enabler payload. Supported firmware is **PS4 9.00 only**.
 
 ## Links
 
@@ -15,44 +15,44 @@ payload. Supported firmware is **PS4 9.00 only**.
 - **PSFree (kmeps4):** https://github.com/kmeps4/PSFree
 - **PSFree (Al-Azif):** https://github.com/Al-Azif/psfree-lapse
 - **GoldHEN:** https://github.com/GoldHEN/GoldHEN
-- **Scene-Collective ps4-hen:** https://github.com/Scene-Collective/ps4-hen
 - **nexHEN:** https://github.com/ItsJokerZz/nexHEN
 
-## Payload flavors
+## Payloads
 
-Choose the payload in **Settings → Choose your flavor**:
+Choose the payload on the main screen and press the PlayStation button:
 
-| Flavor | Payload | Source |
-|:------ |:------- |:------ |
-| `nexHEN` (default) | `payloads/nexHEN/nexHEN-PS4.bin` | [ItsJokerZz/nexHEN](https://github.com/ItsJokerZz/nexHEN/releases) |
-| `GoldHEN` | `payloads/GoldHEN/goldhen.bin` | [GoldHEN v2.4b18.14](https://ko-fi.com/sistro/shop) |
-| `HEN` | `payloads/HEN/hen.bin` | [Scene-Collective/ps4-hen](https://github.com/Scene-Collective/ps4-hen/releases) |
+| Payload | File | Payload version |
+|:------ |:---- |:--------------- |
+| `nexHEN` (default) | `payloads/nexHEN/nexHEN-PS4.bin` | [ItsJokerZz/nexHEN](https://github.com/ItsJokerZz/nexHEN/releases) v1.10 (build 75) |
+| `GoldHEN` | `payloads/GoldHEN/goldhen.bin` | [GoldHEN](https://github.com/GoldHEN/GoldHEN) latest build |
 
-The selection is stored in the browser. **A jailbreak always runs the payload
-selected for the current flavor.**
+Payload SHA-256 checksums:
 
-## ELF payloads
+```text
+0fc404c5ab432fc5260c738617875e86af4d4d92f60071185484504fe0eee9aa  payloads/nexHEN/nexHEN-PS4.bin
+490516bbc1fae8faffd3c7b923041dba15e6838829d3339592fc71348e773142  payloads/GoldHEN/goldhen.bin
+```
 
-The **Payloads → ELF** tab sends `.elf` payloads through the ELF-capable
-BinLoader on port 9090. Enable BinLoader in GoldHEN/nexHEN settings first; the
-tab shows BinLoader's status. The raw **Bin-Loader** button under Tools loads
-`.bin` shellcode only and is not used for ELF files.
+The selected payload is remembered in the browser.
 
-- **ELF Loader** (`elfldr.elf`) — loads ELF payloads on 9.00
-- **FTP Server** (`ftpsrv-ps4.elf`) — FTP file transfer server
-- **nanoDNS** (`nanodns-ps4.elf`) — lightweight DNS server for redirects
-- **NP Fake Signin** (`np-fake-signin-ps4.elf`) — sets the PSN sign-in state
-- **nexHEN** (`nexHEN-PS4.elf`) — nexHEN v1.05 in ELF form
+## How it works
 
-ELF files are sent as-is to BinLoader; they are not loaded as raw shellcode.
-BinLoader must support ELF (GoldHEN 2.4 and nexHEN do).
+1. Open the page on the PS4 9.00 browser.
+2. Press the big PlayStation button (or enable **Auto-Jailbreak** in Settings).
+3. The page runs the browser exploit, then the kernel exploit, then downloads
+   and starts the selected payload on its own thread.
+4. The page reloads to a clean **"loaded"** state when the payload was started.
+
+If an exploit attempt fails, **Auto-Retry** (on by default) reloads the page
+and tries again, up to 3 attempts. A payload download/start failure is retried
+up to 3 times in the same page without re-running the kernel exploit. The
+**Debug log** button shows the full exploit log.
 
 ## How to run
 
 ### Website
 
-Personal deployment: https://psfree.phantomptr.com/ (GitHub Pages). The site is
-publicly reachable there, but it is maintained for self use only.
+Personal deployment: https://psfree.phantomptr.com/ (GitHub Pages).
 
 ### Local server (recommended)
 
@@ -72,87 +72,67 @@ python3 serve.py [port]
 
 The default port is `52721`. Open the printed address on the PS4 browser.
 
-`serve.py` serves `.mjs`, `.manifest`, `.bin` and `.elf` with the correct MIME
-types, which the PS4 browser needs to run modules and use the offline cache.
-The server has no authentication; keep it on your own trusted network.
+`serve.py` serves `.mjs`, `.manifest` and `.bin` with the correct MIME types,
+which the PS4 browser needs to run modules and use the offline cache. The
+server has no authentication; keep it on your own trusted network.
 
 ### Static hosting
 
-The site can be hosted statically (for example GitHub Pages). The endpoints
-behind **Rebuild Manifest** and **Update Exploit** only work on the local
-server; everything else, including the offline cache, works when hosted
-statically.
-
-GitHub Pages serves `PSFree.manifest` as `text/cache-manifest` and `.mjs` as
-JavaScript, so the PS4 offline cache works there. Sending payloads through
-BinLoader still accesses `http://127.0.0.1:9090`; if your browser blocks that
-from an HTTPS page, use the local HTTP server for BinLoader and ELF payloads.
+The site can be hosted statically (for example GitHub Pages). Everything,
+including the offline cache, works when hosted statically.
 
 ## Offline cache
 
-The whole site and every payload are listed in `PSFree.manifest`. On the PS4
+The whole site and both payloads are listed in `PSFree.manifest`. On the PS4
 browser (and other browsers with Application Cache) the manifest caches them
 directly. On browsers without Application Cache, `sw.js` caches the same
 manifest through a service worker.
 
 1. Load the site once with a network connection.
-2. Wait until the browser title shows `Cache Success !` (the page reloads
+2. Wait until the browser title shows `Cache ready` (the page reloads
    automatically).
-3. The site and its payloads now work offline.
+3. The site and payloads now work offline.
 
-The **Update Cache** button refreshes the cache:
-
-- On a local server it rebuilds `PSFree.manifest`, downloads any changed files
-  and reloads.
-- On static hosting it updates from the deployed manifest.
-
-**Rebuild Manifest** only regenerates `PSFree.manifest` on the local server.
-Use it after replacing a payload binary, then press **Update Cache**.
+The **Update Cache** button in Settings refreshes the cache. On a local server
+it rebuilds `PSFree.manifest` first.
 
 The manifest contains a content hash of every cached file, so replacing a
-payload binary changes the manifest and triggers a cache refresh. If you add
-or remove files, regenerate the manifest:
+payload binary changes the manifest and triggers a cache refresh. The manifest
+itself is deterministic, so rebuilding it without changes does not force a
+re-download. If you add or remove files, regenerate the manifest:
 
 ```bash
 python3 CacheMaker.py
 ```
 
-## Updating
+## Updating payloads
 
-- **Payloads:** replace the `.bin` file under `payloads/`, then click
-  **Rebuild Manifest** (local server) or run `python3 CacheMaker.py`, then
-  **Update Cache**.
-- **Exploit:** **Update Exploit** downloads the upstream PSFree modules and
-  rebuilds the manifest.
+Replace the `.bin` file under `payloads/`, then either:
 
-`psfree/lapse.mjs` is intentionally not overwritten by **Update Exploit**. It
-contains the local payload-loading flow and the 9.00-only firmware selection;
-the upstream copy imports firmware configs for 7.x/8.x/9.03/9.50, which this
-build does not include. To take an upstream `lapse.mjs`, copy it in manually
-and re-apply the 9.00-only changes.
+- run the local server and press **Settings → Update Cache**, or
+- run `python3 CacheMaker.py` and redeploy, then press **Update Cache**.
 
 ## Layout
 
 ```text
 index.html                 UI
-js/index.js                UI logic, jailbreak flow, cache controls
+js/index.js                UI state machine, jailbreak flow, cache controls
 css/index.css              styles
 sw.js                      service-worker offline cache (modern browsers)
-payloads/                  HEN, ELF and tool payloads
-psfree/                    PSFree WebKit + kernel exploit (9.00 configs only)
+payloads/                  nexHEN and GoldHEN payloads only
+psfree/                    PSFree WebKit + Lapse exploit (9.00 configs only)
 PSFree.manifest            Application Cache manifest (generated)
 CacheMaker.py              standalone manifest generator
-serve.py                   local web server and manifest/exploit endpoints
+serve.py                   local web server and manifest endpoint
 ```
 
 ## Notes
 
-- **Update Exploit** overwrites the local exploit modules. It is a convenience
-  for a self-hosted build, not a supported update path.
-- The PS4 browser must support Application Cache for offline use. The site
-  clears CacheStorage and reloads on browsers without Application Cache.
-- The `psfree/lapse.mjs` exclusion from Update Exploit is deliberate; see
-  "Updating" above.
+- `psfree/lapse.mjs` and `psfree/alert.mjs` carry the local payload-loading
+  and UI error-handling flow; `psfree/psfree.mjs` only adds stage reporting.
+- A failed exploit attempt reloads the page before retrying so the ES module
+  state stays clean.
+- The PS4 browser must support Application Cache for offline use.
 
 ## Credits
 
@@ -160,9 +140,6 @@ serve.py                   local web server and manifest/exploit endpoints
 - [PSFree by kmeps4](https://github.com/kmeps4/PSFree)
 - [PSFree by Al-Azif](https://github.com/Al-Azif/psfree-lapse)
 - [GoldHEN](https://github.com/GoldHEN)
-- [Scene-Collective ps4-hen](https://github.com/Scene-Collective/ps4-hen)
-- [ItsJokerZz nexHEN](https://github.com/ItsJokerZz/nexHEN)
-- earthonion (NP Fake Signin)
-- SiSTR0, ps4boot, EchoStretch and the PS4 scene
+- [nexHEN](https://github.com/ItsJokerZz/nexHEN)
 
 Please do not report issues from this personal build to the upstream projects.
