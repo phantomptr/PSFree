@@ -23,13 +23,13 @@ Choose the payload on the main screen and press the PlayStation button:
 
 | Payload | File | Payload version |
 |:------ |:---- |:--------------- |
-| `nexHEN` (default) | `payloads/nexHEN/nexHEN-PS4.bin` | [ItsJokerZz/nexHEN](https://github.com/ItsJokerZz/nexHEN/releases) v1.10 (build 75) |
+| `nexHEN` (default) | `payloads/nexHEN/nexHEN-PS4.bin` | [ItsJokerZz/nexHEN](https://github.com/ItsJokerZz/nexHEN/releases) v2.00 (build 66) |
 | `GoldHEN` | `payloads/GoldHEN/goldhen.bin` | [GoldHEN](https://github.com/GoldHEN/GoldHEN) latest build |
 
 Payload SHA-256 checksums:
 
 ```text
-0fc404c5ab432fc5260c738617875e86af4d4d92f60071185484504fe0eee9aa  payloads/nexHEN/nexHEN-PS4.bin
+355779ca15af403c5d34f31f79a21c741267d49cca45dea7f8f5e620808c93b8  payloads/nexHEN/nexHEN-PS4.bin
 490516bbc1fae8faffd3c7b923041dba15e6838829d3339592fc71348e773142  payloads/GoldHEN/goldhen.bin
 ```
 
